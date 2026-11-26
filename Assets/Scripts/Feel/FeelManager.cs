@@ -137,13 +137,6 @@ namespace Feel
             UIManager.Instance?.PushKillFeed(killerCallsign, victimLabel, weaponTag);
         }
 
-        private void OnDestroy()
-        {
-            if (Instance == this)
-            {
-                Instance = null;
-            }
-        }
 
         public void SetPlayerRoot(Transform player)
         {
@@ -188,6 +181,27 @@ namespace Feel
             if (_hitStopRoutine == null) return;
             StopCoroutine(_hitStopRoutine);
             _hitStopRoutine = null;
+            if (GameManager.Instance == null || GameManager.Instance.CurrentState == GameState.Playing)
+            {
+                Time.timeScale = 1f;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (_hitStopRoutine != null)
+            {
+                StopCoroutine(_hitStopRoutine);
+                _hitStopRoutine = null;
+                if (Time.timeScale < 0.99f && (GameManager.Instance == null || GameManager.Instance.CurrentState == GameState.Playing))
+                {
+                    Time.timeScale = 1f;
+                }
+            }
+            if (Instance == this)
+            {
+                Instance = null;
+            }
         }
 
         private void TriggerPlayerScalePop(float peakScale = 1.25f, float duration = 0.16f)

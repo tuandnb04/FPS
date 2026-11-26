@@ -36,16 +36,6 @@ namespace Feel
                 _ps = ps;
             }
 
-            private void Update()
-            {
-                if (!isLeased || _pool == null || _ps == null) return;
-                if (!_ps.IsAlive(true))
-                {
-                    isLeased = false;
-                    _pool.Release(_ps);
-                }
-            }
-
             private void OnParticleSystemStopped()
             {
                 ForceReturnToPool();
@@ -84,7 +74,10 @@ namespace Feel
         private Material _shockwaveMaterial;
         private readonly Dictionary<VfxKind, ObjectPool<ParticleSystem>> _pools = new();
         private readonly Dictionary<ParticleSystem, PooledParticleReturner> _returners = new();
-        private readonly List<ParticleSystem> _activeLeased = new(64);
+        private readonly HashSet<ParticleSystem> _activeLeased = new(64);
+        private readonly List<ParticleSystem> _leasedSweepBuffer = new(64);
+        private float _leasedSweepTimer;
+        private static Mesh _sharedQuadMesh;
         private readonly List<ScorchEntry> _scorchDecals = new(24);
         private readonly List<ShockwaveEntry> _shockwaveRings = new(12);
         private readonly Stack<ScorchEntry> _scorchPool = new(24);
@@ -120,6 +113,7 @@ namespace Feel
             _scorchMaterial = Palette.CreateParticleMaterial("Mat_ScorchDecalRuntime", UISpriteFactory.GetSoftParticleTexture());
             _shockwaveMaterial = Palette.CreateParticleMaterial("Mat_ShockwaveRingRuntime", UISpriteFactory.GetTelegraphRingTexture());
             InitializePools();
+            PrewarmDecalPools();
             EnsureAmbientMotes();
         }
 
@@ -128,6 +122,32 @@ namespace Feel
             var dt = Time.deltaTime;
             if (dt <= 0f) return;
             _decalMpb ??= new MaterialPropertyBlock();
+
+            if (_activeLeased.Count > 0)
+            {
+                _leasedSweepTimer -= dt;
+                if (_leasedSweepTimer <= 0f)
+                {
+                    _leasedSweepTimer = 0.5f;
+                    _leasedSweepBuffer.Clear();
+                    foreach (var ps in _activeLeased)
+                    {
+                        if (ps == null || !ps.IsAlive(true)) _leasedSweepBuffer.Add(ps);
+                    }
+                    for (var i = 0; i < _leasedSweepBuffer.Count; i++)
+                    {
+                        var ps = _leasedSweepBuffer[i];
+                        if (ps != null && _returners.TryGetValue(ps, out var ret) && ret != null)
+                        {
+                            ret.ForceReturnToPool();
+                        }
+                        else
+                        {
+                            _activeLeased.Remove(ps);
+                        }
+                    }
+                }
+            }
 
             for (var i = _scorchDecals.Count - 1; i >= 0; i--)
             {
@@ -144,9 +164,9 @@ namespace Feel
                     continue;
                 }
                 var t = entry.Elapsed / entry.Duration;
-                var alpha = t < 0.72f ? 0.68f : Mathf.Lerp(0.68f, 0f, (t - 0.72f) / 0.28f);
-                if (entry.Renderer != null)
+                if (t >= 0.72f && entry.Renderer != null)
                 {
+                    var alpha = Mathf.Lerp(0.68f, 0f, (t - 0.72f) / 0.28f);
                     entry.Renderer.GetPropertyBlock(_decalMpb);
                     _decalMpb.SetColor(ColorId, new Color(0.05f, 0.05f, 0.06f, alpha));
                     entry.Renderer.SetPropertyBlock(_decalMpb);
@@ -186,6 +206,9 @@ namespace Feel
 
         private void OnDestroy()
         {
+            if (_particleMaterial != null) { Destroy(_particleMaterial); _particleMaterial = null; }
+            if (_scorchMaterial != null) { Destroy(_scorchMaterial); _scorchMaterial = null; }
+            if (_shockwaveMaterial != null) { Destroy(_shockwaveMaterial); _shockwaveMaterial = null; }
             if (Instance == this)
             {
                 Instance = null;
@@ -368,28 +391,72 @@ namespace Feel
             {
                 ret.isLeased = true;
             }
-            if (!_activeLeased.Contains(ps))
-            {
-                _activeLeased.Add(ps);
-            }
+            _activeLeased.Add(ps);
             ps.Clear(true);
             ps.Play(true);
         }
 
+        public static Mesh GetOrCreateSharedQuadMesh()
+        {
+            if (_sharedQuadMesh != null) return _sharedQuadMesh;
+            var mesh = new Mesh
+            {
+                name = "SharedVfxQuadMesh",
+                hideFlags = HideFlags.HideAndDontSave,
+                vertices = new[]
+                {
+                    new Vector3(-0.5f, -0.5f, 0f),
+                    new Vector3(0.5f, -0.5f, 0f),
+                    new Vector3(0.5f, 0.5f, 0f),
+                    new Vector3(-0.5f, 0.5f, 0f)
+                },
+                uv = new[]
+                {
+                    new Vector2(0f, 0f),
+                    new Vector2(1f, 0f),
+                    new Vector2(1f, 1f),
+                    new Vector2(0f, 1f)
+                },
+                normals = new[]
+                {
+                    Vector3.back,
+                    Vector3.back,
+                    Vector3.back,
+                    Vector3.back
+                },
+                triangles = new[] { 0, 2, 1, 0, 3, 2 }
+            };
+            mesh.RecalculateBounds();
+            _sharedQuadMesh = mesh;
+            return _sharedQuadMesh;
+        }
+
+        private void PrewarmDecalPools()
+        {
+            if (poolRoot == null) return;
+            for (var i = 0; i < 8; i++)
+            {
+                var created = CreateQuadRenderer("FX_ScorchDecal", _scorchMaterial);
+                created.go.SetActive(false);
+                _scorchPool.Push(new ScorchEntry { Go = created.go, Renderer = created.renderer });
+            }
+            for (var i = 0; i < 4; i++)
+            {
+                var created = CreateQuadRenderer("FX_ShockwaveRing", _shockwaveMaterial);
+                created.go.SetActive(false);
+                _shockwavePool.Push(new ShockwaveEntry { Go = created.go, Renderer = created.renderer });
+            }
+        }
+
         private (GameObject go, MeshRenderer renderer) CreateQuadRenderer(string quadName, Material sharedMat)
         {
-            var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            quad.name = quadName;
+            var quad = new GameObject(quadName);
             quad.transform.SetParent(poolRoot, false);
-            var col = quad.GetComponent<Collider>();
-            if (col != null) Destroy(col);
-            var mr = quad.GetComponent<MeshRenderer>();
-            if (mr != null)
-            {
-                mr.sharedMaterial = sharedMat;
-                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                mr.receiveShadows = false;
-            }
+            quad.AddComponent<MeshFilter>().sharedMesh = GetOrCreateSharedQuadMesh();
+            var mr = quad.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = sharedMat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
             return (quad, mr);
         }
 
@@ -501,9 +568,14 @@ namespace Feel
 
         public void ClearAllActiveParticles()
         {
-            for (var i = _activeLeased.Count - 1; i >= 0; i--)
+            _leasedSweepBuffer.Clear();
+            foreach (var ps in _activeLeased)
             {
-                var ps = _activeLeased[i];
+                _leasedSweepBuffer.Add(ps);
+            }
+            for (var i = _leasedSweepBuffer.Count - 1; i >= 0; i--)
+            {
+                var ps = _leasedSweepBuffer[i];
                 if (ps != null && _returners.TryGetValue(ps, out var ret) && ret != null)
                 {
                     ret.ForceReturnToPool();

@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aee14501b7eeb984ab94b7ca8e8a5991, type: 3}
+  m_Name: SO_AudioBank
+  m_EditorClassIdentifier: FPS.Runtime::Audio.AudioBankSO
+  shootClip: {fileID: 0}
+  rifleClip: {fileID: 0}
+  burstCarbineClip: {fileID: 0}
+  smgClip: {fileID: 0}
+  shotgunClip: {fileID: 0}
+  dmrCrackClip: {fileID: 0}
+  lmgClip: {fileID: 0}
+  launcherThumpClip: {fileID: 0}
+  reloadClip: {fileID: 0}
+  shotgunShellInsertClip: {fileID: 0}
+  footstepClip: {fileID: 0}
+  hitClip: {fileID: 0}
+  explodeClip: {fileID: 0}
+  dashClip: {fileID: 0}
+  hitmarkerClip: {fileID: 0}
+  hitmarkerKillClip: {fileID: 0}
+  pickupBlipClip: {fileID: 0}
+  milestoneStingClip: {fileID: 0}
+  uiClickClip: {fileID: 0}
+  nvgOnClip: {fileID: 0}
+  nvgOffClip: {fileID: 0}
+  radioChirpClip: {fileID: 0}
+  radioSquelchClip: {fileID: 0}
+  ambientBedClip: {fileID: 0}
+  normalDuckGain: 1
+  pausedDuckGain: 0.5
+  duckTransitionSpeed: 4

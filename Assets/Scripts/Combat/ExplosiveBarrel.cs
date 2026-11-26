@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using Audio;
 using Character;
 using Core;
@@ -18,6 +17,10 @@ namespace Combat
     {
         private static readonly List<ExplosiveBarrel> AllBarrels = new(16);
         private static readonly Collider[] OverlapBuffer = new Collider[32];
+        private static readonly HashSet<EnemyController> DamagedEnemiesBuffer = new();
+        private static readonly HashSet<ShootingRangeTarget> DamagedRangeTargetsBuffer = new();
+        private static readonly HashSet<PhysicsRangeProp> DamagedPhysicsPropsBuffer = new();
+        private static readonly HashSet<SquadMemberController> DamagedAlliesBuffer = new();
 
         [SerializeField] private float maxHp = 45f;
         [SerializeField] private float explosionRadius = 5.5f;
@@ -52,9 +55,10 @@ namespace Combat
 
         public static void ResetAllBarrels()
         {
-            foreach (var barrel in AllBarrels.Where(barrel => barrel != null))
+            for (var i = 0; i < AllBarrels.Count; i++)
             {
-                barrel.ResetBarrel();
+                var barrel = AllBarrels[i];
+                if (barrel != null) barrel.ResetBarrel();
             }
         }
 
@@ -102,22 +106,54 @@ namespace Combat
             FeelManager.Instance?.TriggerCameraShake(0.48f);
             FeelManager.Instance?.SpawnFloatingText(center + Vector3.up * 0.5f, "FUEL DETONATION!", Palette.RocketOrange);
 
-            var hitCount = Physics.OverlapSphereNonAlloc(transform.position, explosionRadius, OverlapBuffer, ~0, QueryTriggerInteraction.Ignore);
-            var damagedEnemies = new HashSet<EnemyController>();
+            var hitCount = Physics.OverlapSphereNonAlloc(transform.position, explosionRadius, OverlapBuffer, Projectile.GetCombatHitLayerMask(), QueryTriggerInteraction.Ignore);
+            DamagedEnemiesBuffer.Clear();
+            DamagedRangeTargetsBuffer.Clear();
+            DamagedPhysicsPropsBuffer.Clear();
+            DamagedAlliesBuffer.Clear();
+            List<ExplosiveBarrel> chainedBarrels = null;
             for (var i = 0; i < hitCount; i++)
             {
                 var col = OverlapBuffer[i];
                 if (col == null) continue;
+                var target = Projectile.ResolveColliderTarget(col);
 
-                var otherBarrel = col.GetComponentInParent<ExplosiveBarrel>();
-                if (otherBarrel != null && otherBarrel != this && !otherBarrel.IsDetonated)
+                if (target.Kind == Projectile.TargetKind.Barrel && target.Barrel != null && target.Barrel != this && !target.Barrel.IsDetonated)
                 {
-                    otherBarrel.ApplyDamage(maxHp);
+                    chainedBarrels ??= new List<ExplosiveBarrel>(4);
+                    if (!chainedBarrels.Contains(target.Barrel)) chainedBarrels.Add(target.Barrel);
                     continue;
                 }
 
-                var enemy = col.GetComponentInParent<EnemyController>();
-                if (enemy == null || enemy.IsDead || !damagedEnemies.Add(enemy)) continue;
+                if (target.Kind == Projectile.TargetKind.RangeTarget && target.RangeTarget != null && !target.RangeTarget.IsKnockedDown && DamagedRangeTargetsBuffer.Add(target.RangeTarget))
+                {
+                    var dist = Vector3.Distance(transform.position, target.RangeTarget.transform.position);
+                    var falloff = Mathf.Clamp01(1f - (dist / explosionRadius) * 0.45f);
+                    target.RangeTarget.ApplyDamage(Mathf.RoundToInt(enemyDamage * falloff), target.RangeTarget.transform.position + Vector3.up * 0.9f, isCrit: true);
+                    continue;
+                }
+
+                if (target.Kind == Projectile.TargetKind.PhysicsProp && target.PhysicsProp != null && DamagedPhysicsPropsBuffer.Add(target.PhysicsProp))
+                {
+                    target.PhysicsProp.ApplyBlastImpulse(transform.position, explosionRadius, enemyDamage);
+                    continue;
+                }
+
+                if (target.Kind == Projectile.TargetKind.SquadAlly && target.Ally != null && !target.Ally.IsDowned && !target.Ally.IsKia && DamagedAlliesBuffer.Add(target.Ally))
+                {
+                    if (friendlyDamage > 0f)
+                    {
+                        var dist = Vector3.Distance(transform.position, target.Ally.transform.position);
+                        if (dist <= explosionRadius * 0.72f)
+                        {
+                            target.Ally.TakeDamage(friendlyDamage);
+                        }
+                    }
+                    continue;
+                }
+
+                if (target.Kind != Projectile.TargetKind.Enemy || target.Enemy == null || target.Enemy.IsDead || !DamagedEnemiesBuffer.Add(target.Enemy)) continue;
+                var enemy = target.Enemy;
                 var pushDir = enemy.transform.position - transform.position;
                 pushDir.y = 0f;
                 var normalizedPush = pushDir.sqrMagnitude > 0.01f ? pushDir.normalized : Vector3.forward;
@@ -126,6 +162,15 @@ namespace Combat
                 if (!wasDead && enemy.IsDead)
                 {
                     FeelManager.Instance?.TriggerKillFeed("VANCE", enemy.DisplayCallsign, "FUEL DRUM");
+                }
+            }
+
+            if (chainedBarrels != null)
+            {
+                for (var i = 0; i < chainedBarrels.Count; i++)
+                {
+                    var b = chainedBarrels[i];
+                    if (b != null && !b.IsDetonated) b.ApplyDamage(maxHp);
                 }
             }
 

@@ -2,8 +2,10 @@ using System;
 using Audio;
 using Camera;
 using Character;
+using Combat;
 using Enemies;
 using Feel;
+using ModernWarfare;
 using UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -28,6 +30,11 @@ namespace Core
         public int ConfirmedKillsCount => Kills;
 
         public CampaignEndingKind ActiveEndingChoice { get; private set; } = CampaignEndingKind.None;
+
+        [SerializeField] private bool autoStartShootingRange;
+
+        public bool IsShootingRangeMode => autoStartShootingRange;
+        public void ConfigureShootingRangeMode(bool enabled) => autoStartShootingRange = enabled;
 
         private static bool _preserveRosterOnNextPrepare;
 
@@ -97,6 +104,12 @@ namespace Core
             UIManager.Instance?.RefreshArmoryUI();
             UIManager.Instance?.RefreshMissionSelectUI(CurrentMissionIndex, save.Data.highestMissionCompleted);
 
+            if (autoStartShootingRange)
+            {
+                StartShootingRange();
+                return;
+            }
+
             if (SaveManager.PendingAutoDeploy)
             {
                 SaveManager.PendingAutoDeploy = false;
@@ -115,6 +128,23 @@ namespace Core
             TopDownCameraRig.Instance?.SetTitleMode(true);
             UIManager.Instance?.UpdateScore(0, HighScore);
             UIManager.Instance?.ApplyImmediateState(GameState.Title);
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void ConfigureRuntimePhysicsMatrix()
+        {
+            Physics.IgnoreLayerCollision(6, 7, true);
+            Physics.IgnoreLayerCollision(7, 7, true);
+            Physics.IgnoreLayerCollision(10, 7, true);
+            Physics.IgnoreLayerCollision(10, 8, true);
+            Physics.IgnoreLayerCollision(10, 9, true);
+            Physics.IgnoreLayerCollision(10, 10, true);
+            Physics.IgnoreLayerCollision(10, 11, true);
+            for (var layer = 0; layer <= 13; layer++)
+            {
+                Physics.IgnoreLayerCollision(12, layer, true);
+                Physics.IgnoreLayerCollision(13, layer, true);
+            }
         }
 
         private void Update()
@@ -270,6 +300,7 @@ namespace Core
             VFXManager.Instance?.ClearAllActiveParticles();
             CutsceneDirector.Instance?.ResetCampaignProps();
             EnemySpawner.Instance?.ResetAndClearAll();
+            ModernWarfareDirector.EnsureInstance().InitializeForMission(CurrentMissionIndex);
             PlayerController.Instance?.ResetPlayer();
             SquadDirector.Instance?.ResetSquadForMission();
             StoryDirector.ResetCampaignRun();
@@ -376,28 +407,64 @@ namespace Core
 
         public void PresentAct4CoreChoice()
         {
+            PresentActMoralDilemma(5);
+        }
+
+        public void PresentActMoralDilemma(int missionIndex)
+        {
             if (CurrentState == GameState.Ended || CurrentState == GameState.Decision) return;
             AudioManager.Instance?.PlayUIClick();
             AudioManager.Instance?.SetPausedDucking(true);
             FeelManager.Instance?.CancelHitStop();
             Time.timeScale = 0f;
             CurrentState = GameState.Decision;
-            UIManager.Instance?.TransitionToState(GameState.Decision);
+            var dilemma = StoryDirector.GetActMoralDilemma(missionIndex);
+            UIManager.Instance?.PresentNarrativeDilemma(dilemma, choseA => ResolveActMoralDilemma(missionIndex, choseA));
+        }
+
+        public void ResolveActMoralDilemma(int missionIndex, bool choseOptionA)
+        {
+            if (missionIndex >= 5)
+            {
+                ResolveAct4CoreChoice(choseOptionA ? CampaignEndingKind.BroadcastBlackout : CampaignEndingKind.SilentKillSwitch);
+                return;
+            }
+
+            if (CurrentState != GameState.Decision && CurrentState != GameState.Playing) return;
+            var save = SaveManager.EnsureInstance();
+            save.RecordActChoice(missionIndex, choseOptionA ? 1 : 2);
+            if (missionIndex == 2 && !choseOptionA)
+            {
+                AddRunCredits(250);
+            }
+            if (missionIndex == 4)
+            {
+                save.MarkDanielAliveRevealed();
+            }
+
+            AudioManager.Instance?.PlayMilestoneSting();
+            AudioManager.Instance?.SetPausedDucking(false);
+            Time.timeScale = 1f;
+            CurrentState = GameState.Playing;
+            UIManager.Instance?.TransitionToState(GameState.Playing);
+            StoryDirector.NotifyActMoralChoiceMade(missionIndex, choseOptionA);
+            EnemySpawner.Instance?.CompleteActMoralDilemma(missionIndex, choseOptionA);
         }
 
         public void ResolveAct4CoreChoice(CampaignEndingKind choice)
         {
             if (CurrentState != GameState.Decision && CurrentState != GameState.Playing) return;
-            ActiveEndingChoice = choice;
-            SaveManager.EnsureInstance().RecordEndingChoice(choice);
+            var resolved = StoryDirector.ResolveAct5Ending(choice);
+            ActiveEndingChoice = resolved;
+            SaveManager.EnsureInstance().RecordEndingChoice(resolved);
             AudioManager.Instance?.PlayMilestoneSting();
             AudioManager.Instance?.SetPausedDucking(false);
 
             Time.timeScale = 1f;
             CurrentState = GameState.Playing;
             UIManager.Instance?.TransitionToState(GameState.Playing);
-            StoryDirector.NotifyEndingChoiceMade(choice);
-            EnemySpawner.Instance?.CompleteAct4CoreDecision(choice);
+            StoryDirector.NotifyEndingChoiceMade(resolved == CampaignEndingKind.VanguardUnbroken ? CampaignEndingKind.BroadcastBlackout : resolved);
+            EnemySpawner.Instance?.CompleteAct4CoreDecision(resolved);
         }
 
         public void CompleteCampaignVictory()
@@ -418,18 +485,19 @@ namespace Core
 
         private void ApplyActEndScriptedSacrifice()
         {
+            var save = SaveManager.EnsureInstance();
             switch (CurrentMissionIndex)
             {
-                case 1:
-                    SaveManager.EnsureInstance().MarkOperatorKia(SquadCallsigns.Recon);
+                case 1 when save.GetActChoice(1) != 1:
+                    save.MarkOperatorKia(SquadCallsigns.Recon);
                     SquadDirector.Instance?.MarkMemberKiaByTag(SquadCallsigns.Recon, broadcastRadio: false);
                     break;
-                case 2:
-                    SaveManager.EnsureInstance().MarkOperatorKia(SquadCallsigns.Breacher);
+                case 2 when save.GetActChoice(2) != 1:
+                    save.MarkOperatorKia(SquadCallsigns.Breacher);
                     SquadDirector.Instance?.MarkMemberKiaByTag(SquadCallsigns.Breacher, broadcastRadio: false);
                     break;
-                case 3:
-                    SaveManager.EnsureInstance().MarkOperatorKia(SquadCallsigns.Officer);
+                case 3 when save.GetActChoice(3) != 1:
+                    save.MarkOperatorKia(SquadCallsigns.Officer);
                     SquadDirector.Instance?.MarkMemberKiaByTag(SquadCallsigns.Officer, broadcastRadio: false);
                     break;
             }
@@ -443,13 +511,50 @@ namespace Core
             EndMission(true);
         }
 
+        public void StartShootingRange()
+        {
+            Time.timeScale = 1f;
+            AudioManager.Instance?.SetPausedDucking(false);
+            FeelManager.Instance?.CancelHitStop();
+            FeelManager.Instance?.ClearAllFloatingText();
+            VFXManager.Instance?.ClearAllActiveParticles();
+            ShootingRangeTarget.ResetAllTargets();
+            ExplosiveBarrel.ResetAllBarrels();
+            PlayerController.Instance?.ResetPlayer();
+            PlayerController.Instance?.RefillRangeSupplies();
+            CurrentState = GameState.Playing;
+            TopDownCameraRig.Instance?.SetTitleMode(false);
+            TopDownCameraRig.Instance?.SnapToPlayerImmediate();
+            UIManager.Instance?.ApplyImmediateState(GameState.Playing);
+            UIManager.Instance?.HideRadioCommsImmediate();
+            UIManager.Instance?.RefreshWeaponBar();
+            UIManager.Instance?.ShowMilestoneBanner("TACTICAL FIRING RANGE // ALL 10 WEAPONS UNLOCKED [1-0] | [E] PICKUP | [T] RESET");
+            ShootingRangeController.Instance?.RefreshHudStatus();
+        }
+
         public void RestartMission()
         {
+            if (autoStartShootingRange)
+            {
+                StartShootingRange();
+                return;
+            }
             StartMission();
         }
 
         public void ReturnToTitle()
         {
+            if (autoStartShootingRange)
+            {
+                Time.timeScale = 1f;
+                AudioManager.Instance?.SetPausedDucking(false);
+                var mission1Scene = StoryDirector.GetMissionSceneName(1);
+                if (Application.CanStreamedLevelBeLoaded(mission1Scene))
+                {
+                    SceneManager.LoadScene(mission1Scene);
+                }
+                return;
+            }
             AudioManager.Instance?.PlayUIClick();
             AudioManager.Instance?.SetPausedDucking(false);
 
@@ -457,6 +562,7 @@ namespace Core
             FeelManager.Instance?.ClearAllFloatingText();
             CutsceneDirector.Instance?.ResetCampaignProps();
             EnemySpawner.Instance?.ResetAndClearAll();
+            ModernWarfareDirector.EnsureInstance().InitializeForMission(CurrentMissionIndex);
             PlayerController.Instance?.ResetPlayer();
             SquadDirector.Instance?.ResetSquadForMission();
             StoryDirector.ResetCampaignRun();

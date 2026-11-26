@@ -2,6 +2,7 @@ Shader "Vanguard/StylizedLit"
 {
     Properties
     {
+        [MainTexture] _BaseMap("Base Map", 2D) = "white" {}
         [MainColor] _BaseColor("Base Color", Color) = (1, 1, 1, 1)
         _Metallic("Metallic", Range(0.0, 1.0)) = 0.0
         _Smoothness("Smoothness", Range(0.0, 1.0)) = 0.28
@@ -24,7 +25,11 @@ Shader "Vanguard/StylizedLit"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
 
+        TEXTURE2D(_BaseMap);
+        SAMPLER(sampler_BaseMap);
+
         CBUFFER_START(UnityPerMaterial)
+            float4 _BaseMap_ST;
             half4 _BaseColor;
             half4 _EmissionColor;
             half _Metallic;
@@ -75,6 +80,7 @@ Shader "Vanguard/StylizedLit"
                 float4 positionOS       : POSITION;
                 float3 normalOS         : NORMAL;
                 half4  color            : COLOR;
+                float2 uv               : TEXCOORD0;
                 float2 staticLightmapUV : TEXCOORD1;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
@@ -85,6 +91,7 @@ Shader "Vanguard/StylizedLit"
                 float3 positionWS       : TEXCOORD0;
                 half3  normalWS         : TEXCOORD1;
                 half4  color            : COLOR;
+                float2 uv               : TEXCOORD5;
                 half   fogFactor        : TEXCOORD2;
                 DECLARE_LIGHTMAP_OR_SH(staticLightmapUV, vertexSH, 3);
                 #if defined(REQUIRES_VERTEX_SHADOW_COORD_INTERPOLATOR)
@@ -108,6 +115,7 @@ Shader "Vanguard/StylizedLit"
                 output.positionCS = vertexInput.positionCS;
                 output.positionWS = vertexInput.positionWS;
                 output.normalWS = NormalizeNormalPerVertex(normalInput.normalWS);
+                output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
 
                 #if !defined(UNITY_COLORSPACE_GAMMA)
                     output.color = half4(SRGBToLinear(input.color.rgb), input.color.a);
@@ -142,8 +150,9 @@ Shader "Vanguard/StylizedLit"
                 half3 normalWS = NormalizeNormalPerPixel(input.normalWS);
                 half3 viewDirWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
 
+                half4 texColor = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
                 SurfaceData surfaceData = (SurfaceData)0;
-                surfaceData.albedo = _BaseColor.rgb * input.color.rgb;
+                surfaceData.albedo = texColor.rgb * _BaseColor.rgb * input.color.rgb;
                 surfaceData.alpha = _BaseColor.a;
                 surfaceData.metallic = _Metallic;
                 surfaceData.smoothness = _Smoothness;

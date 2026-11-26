@@ -48,6 +48,7 @@ namespace Character
         private Vector3 _currentWeaponRecoil;
         private float _currentRecoilPitchDeg;
         private float _currentRecoilYawDeg;
+        private float _currentSpreadYawDeg;
         private float _currentTorsoRecoilPitch;
         private bool _isAimingDownSights;
         private float _adsBlend;
@@ -78,6 +79,7 @@ namespace Character
         [FormerlySerializedAs("_attachedMagVisual")] [SerializeField, HideInInspector] private Transform attachedMagVisual;
         private MeshFilter _heldMagMeshFilter;
         private MeshRenderer _heldMagMeshRenderer;
+        private Material _runtimeHeldMagMat;
 
         public bool IsInReloadPose => _isReloadingPose;
         public float ReloadNormalizedProgress => _reloadNormalizedProgress;
@@ -159,6 +161,12 @@ namespace Character
             SolveWeaponArmIkImmediate();
         }
 
+        public void SetWeaponSpreadYaw(float yawDeg)
+        {
+            _currentSpreadYawDeg = yawDeg;
+            AlignWeaponBarrelWithBodyYaw();
+        }
+
         public void SetAimDownSightsState(bool ads)
         {
             _isAimingDownSights = ads;
@@ -234,9 +242,29 @@ namespace Character
                 _heldMagMeshFilter.sharedMesh = reloadMagMesh;
                 var mr = heldMagVisual.GetComponent<MeshRenderer>();
                 if (mr == null) mr = heldMagVisual.AddComponent<MeshRenderer>();
-                mr.sharedMaterial = reloadMagMaterial != null ? reloadMagMaterial : Core.Palette.CreateLitMaterial("Mat_HeldMag", Core.Palette.Gunmetal, 0.72f, 0.50f, false, 0f);
+                if (reloadMagMaterial != null)
+                {
+                    mr.sharedMaterial = reloadMagMaterial;
+                }
+                else
+                {
+                    if (_runtimeHeldMagMat == null)
+                    {
+                        _runtimeHeldMagMat = Core.Palette.CreateLitMaterial("Mat_HeldMag", Core.Palette.Gunmetal, 0.72f, 0.50f, false, 0f);
+                    }
+                    mr.sharedMaterial = _runtimeHeldMagMat;
+                }
                 heldMagVisual.transform.localScale = Vector3.one * 0.70f;
                 heldMagVisual.SetActive(false);
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (_runtimeHeldMagMat != null)
+            {
+                Destroy(_runtimeHeldMagMat);
+                _runtimeHeldMagMat = null;
             }
         }
 
@@ -337,6 +365,7 @@ namespace Character
             _currentWeaponRecoil = Vector3.zero;
             _currentRecoilPitchDeg = 0f;
             _currentRecoilYawDeg = 0f;
+            _currentSpreadYawDeg = 0f;
             _currentTorsoRecoilPitch = 0f;
             _isAimingDownSights = false;
             _adsBlend = 0f;
@@ -567,7 +596,7 @@ namespace Character
                     : Mathf.Clamp01(Mathf.Sin(_reloadNormalizedProgress * Mathf.PI) * 1.35f))
                 : 1f;
             var effectiveCant = _reloadPoseBlend * cantCurve;
-            var straightWorldRot = Quaternion.Euler(-_currentRecoilPitchDeg, transform.eulerAngles.y, 0f);
+            var straightWorldRot = Quaternion.Euler(-_currentRecoilPitchDeg, transform.eulerAngles.y + _currentSpreadYawDeg, 0f);
             if (effectiveCant <= 0.001f || visualRoot == null)
             {
                 weaponAnchor.rotation = straightWorldRot;

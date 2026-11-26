@@ -41,6 +41,9 @@ namespace Camera
         private readonly Dictionary<Collider, MeshRenderer[]> _colliderRendererCache = new();
         private readonly HashSet<MeshRenderer> _currentlyOccluded = new();
         private readonly List<MeshRenderer> _restoreBuffer = new();
+        private float _occlusionTimer;
+        private Vector3 _lastOcclusionCamPos;
+        private Vector3 _lastOcclusionTargetPos;
 
         public float ConfiguredDistance => baseFollowOffset.magnitude;
         public CinemachineCamera VirtualCamera => vcam;
@@ -123,7 +126,7 @@ namespace Camera
                     : 2.85f;
             }
             var desired = flatAim.normalized * lookDist;
-            _currentLookAhead = Vector3.Lerp(_currentLookAhead, desired, Time.deltaTime * 8f);
+            _currentLookAhead = Vector3.Lerp(_currentLookAhead, desired, 1f - Mathf.Exp(-8f * Time.deltaTime));
         }
 
         private void Awake()
@@ -150,6 +153,7 @@ namespace Camera
             if (vcam == null) return;
             vcam.transform.position = followProxy.position + baseFollowOffset;
             SnapOrientationToOffset(baseFollowOffset);
+            _occlusionTimer = 0f;
         }
 
         private void ConfigureSettings()
@@ -203,7 +207,7 @@ namespace Camera
             {
                 _titleOrbitAngle += titleOrbitDegPerSec * Time.unscaledDeltaTime;
                 var anchor = playerTarget != null ? playerTarget.position + Vector3.up * 0.9f : new Vector3(0f, 0.9f, 0f);
-                followProxy.position = Vector3.Lerp(followProxy.position, anchor, Time.unscaledDeltaTime * 6f);
+                followProxy.position = Vector3.Lerp(followProxy.position, anchor, 1f - Mathf.Exp(-6f * Time.unscaledDeltaTime));
 
                 var rotatedOffset = Quaternion.Euler(0f, _titleOrbitAngle, 0f) * baseFollowOffset;
                 follow.FollowOffset = rotatedOffset;
@@ -215,6 +219,7 @@ namespace Camera
                 followProxy.position = Vector3.Lerp(followProxy.position, desiredProxy, 1f - Mathf.Exp(-14f * Time.deltaTime));
                 follow.FollowOffset = Vector3.Lerp(follow.FollowOffset, baseFollowOffset, 1f - Mathf.Exp(-10f * Time.deltaTime));
                 SnapOrientationToOffset(follow.FollowOffset);
+                _occlusionTimer -= Time.deltaTime;
                 UpdateWallOcclusion();
                 return;
             }
@@ -223,7 +228,17 @@ namespace Camera
 
         private void OnDisable()
         {
+            _occlusionTimer = 0f;
             RestoreAllOccludedRenderers(clearRendererCache: true);
+        }
+
+        private void OnDestroy()
+        {
+            RestoreAllOccludedRenderers(clearRendererCache: true);
+            if (Instance == this)
+            {
+                Instance = null;
+            }
         }
 
         private MeshRenderer[] GetFilteredWallRenderers(Collider col)
@@ -264,6 +279,16 @@ namespace Camera
             if (_cachedMainCamera == null) _cachedMainCamera = UnityEngine.Camera.main;
             var camPos = _cachedMainCamera != null ? _cachedMainCamera.transform.position : vcam.transform.position;
             var targetPos = playerTarget.position + Vector3.up * 1.0f;
+            if (_occlusionTimer > 0f &&
+                (camPos - _lastOcclusionCamPos).sqrMagnitude < 0.0064f &&
+                (targetPos - _lastOcclusionTargetPos).sqrMagnitude < 0.0064f)
+            {
+                return;
+            }
+            _occlusionTimer = 0.06f;
+            _lastOcclusionCamPos = camPos;
+            _lastOcclusionTargetPos = targetPos;
+
             var toTarget = targetPos - camPos;
             var dist = toTarget.magnitude;
             if (dist <= 2.0f)
@@ -273,7 +298,7 @@ namespace Camera
             }
 
             _currentlyOccluded.Clear();
-            var hitCount = Physics.SphereCastNonAlloc(camPos, 0.52f, toTarget / dist, _occlusionHits, dist - 1.1f, ~0, QueryTriggerInteraction.Ignore);
+            var hitCount = Physics.SphereCastNonAlloc(camPos, 0.52f, toTarget / dist, _occlusionHits, dist - 1.1f, Projectile.GetCombatHitLayerMask(), QueryTriggerInteraction.Ignore);
             for (var i = 0; i < hitCount; i++)
             {
                 var col = _occlusionHits[i].collider;

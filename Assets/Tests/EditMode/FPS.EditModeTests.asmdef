@@ -5,6 +5,7 @@
     "FPS.Runtime",
     "Unity.AI.Navigation",
     "Fluid.BehaviorTree",
+    "UnityEngine.UI",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
   ],

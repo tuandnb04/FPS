@@ -6,6 +6,7 @@ using Combat;
 using Core;
 using Enemies;
 using Feel;
+using ModernWarfare;
 using UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -14,6 +15,13 @@ using UnityEngine.Rendering.Universal;
 
 namespace Character
 {
+    public enum TacticalOpticMode
+    {
+        Off = 0,
+        NightVision = 1,
+        Thermal = 2
+    }
+
     /// <summary>
     /// Top-down player controller integrating PC controls (WASD/Mouse/Hotkeys 1-8),
     /// tactical ordnance/med-plate systems, and Armory progression scaling.
@@ -57,6 +65,9 @@ namespace Character
         private const int MaxFragGrenades = 4;
         private float _grenadeCooldownTimer;
         private float _prevYaw;
+        private readonly List<Coroutine> _activeOrdnanceRoutines = new(4);
+        private readonly List<GameObject> _activePooledGrenades = new(4);
+        private readonly List<InputAction> _ownedFallbackActions = new(3);
 
         private float _blastRadiusMult = 1f;
         private float _blastDamageMult = 1f;
@@ -73,6 +84,7 @@ namespace Character
 
         private static readonly Collider[] BlastOverlapBuffer = new Collider[32];
         private static readonly HashSet<EnemyController> BlastDamagedBuffer = new(16);
+        private static readonly HashSet<ShootingRangeTarget> BlastRangeTargetBuffer = new(16);
 
         private Vector3? _latestAimWorldTarget;
 
@@ -95,6 +107,12 @@ namespace Character
         public bool IsAimingDownSights { get; private set; }
 
         public int FragGrenades { get; private set; } = 3;
+        public int SmokeGrenades { get; private set; } = 3;
+        private const int MaxSmokeGrenades = 4;
+        public float EwJammerCooldownRemaining { get; private set; }
+        public float FriendlyDroneCooldownRemaining { get; private set; }
+        public bool IsBleeding { get; private set; }
+        private float _bleedTimer;
 
         public int KillStreakCount { get; private set; }
 
@@ -104,7 +122,9 @@ namespace Character
 
         public bool IsRegeneratingHealth { get; private set; }
 
-        public bool IsNvgActive { get; private set; }
+        public TacticalOpticMode CurrentOpticMode { get; private set; } = TacticalOpticMode.Off;
+        public bool IsNvgActive => CurrentOpticMode == TacticalOpticMode.NightVision;
+        public bool IsThermalActive => CurrentOpticMode == TacticalOpticMode.Thermal;
 
         public ProceduralCharacterMotion Motion => characterMotion;
         public WeaponController Weapon => weaponController;
@@ -192,19 +212,44 @@ namespace Character
 
         public void ToggleNightVision(bool? forceState = null, bool quiet = false)
         {
-            var next = forceState ?? !IsNvgActive;
-            if (next == IsNvgActive) return;
+            TacticalOpticMode next;
+            if (forceState.HasValue)
+            {
+                next = forceState.Value ? TacticalOpticMode.NightVision : TacticalOpticMode.Off;
+            }
+            else
+            {
+                next = CurrentOpticMode switch
+                {
+                    TacticalOpticMode.Off => TacticalOpticMode.NightVision,
+                    TacticalOpticMode.NightVision => TacticalOpticMode.Thermal,
+                    _ => TacticalOpticMode.Off
+                };
+            }
+            SetOpticMode(next, quiet);
+        }
 
-            IsNvgActive = next;
+        public void SetOpticMode(TacticalOpticMode next, bool quiet = false)
+        {
+            if (next == CurrentOpticMode) return;
+
+            CurrentOpticMode = next;
             CacheColorAdjustments();
             if (_colorAdjustments != null)
             {
-                if (IsNvgActive)
+                if (next == TacticalOpticMode.NightVision)
                 {
                     _colorAdjustments.colorFilter.Override(Palette.NvgPhosphor);
                     _colorAdjustments.postExposure.Override(_basePostExposure + 0.52f);
                     _colorAdjustments.contrast.Override(_baseContrast + 16f);
                     _colorAdjustments.saturation.Override(-45f);
+                }
+                else if (next == TacticalOpticMode.Thermal)
+                {
+                    _colorAdjustments.colorFilter.Override(new Color(0.70f, 0.85f, 1.0f, 1f));
+                    _colorAdjustments.postExposure.Override(_basePostExposure + 0.28f);
+                    _colorAdjustments.contrast.Override(_baseContrast + 32f);
+                    _colorAdjustments.saturation.Override(-82f);
                 }
                 else
                 {
@@ -214,10 +259,11 @@ namespace Character
                     _colorAdjustments.saturation.Override(_baseSaturation);
                 }
             }
-            UIManager.Instance?.SetNvgActive(IsNvgActive);
+            ModernWarfareDirector.ApplyThermalHighlights(IsThermalActive);
+            UIManager.Instance?.SetOpticMode(next);
             if (!quiet)
             {
-                AudioManager.Instance?.PlayNvgToggle(IsNvgActive);
+                AudioManager.Instance?.PlayNvgToggle(next != TacticalOpticMode.Off);
             }
         }
 
@@ -230,6 +276,7 @@ namespace Character
 
         private void OnDisable()
         {
+            CancelActiveOrdnance();
             _moveAction?.Disable();
             _attackAction?.Disable();
             _sprintAction?.Disable();
@@ -237,6 +284,17 @@ namespace Character
 
         private void OnDestroy()
         {
+            CancelActiveOrdnance();
+            for (var i = 0; i < _ownedFallbackActions.Count; i++)
+            {
+                _ownedFallbackActions[i]?.Dispose();
+            }
+            _ownedFallbackActions.Clear();
+            if (_fragGrenadeMat != null)
+            {
+                Destroy(_fragGrenadeMat);
+                _fragGrenadeMat = null;
+            }
             if (Instance == this)
             {
                 Instance = null;
@@ -292,9 +350,18 @@ namespace Character
                     .With("Down", "<Keyboard>/s")
                     .With("Left", "<Keyboard>/a")
                     .With("Right", "<Keyboard>/d");
+                _ownedFallbackActions.Add(_moveAction);
             }
-            _attackAction ??= new InputAction("Attack", InputActionType.Button, "<Mouse>/leftButton");
-            _sprintAction ??= new InputAction("Sprint", InputActionType.Button, "<Keyboard>/leftShift");
+            if (_attackAction == null)
+            {
+                _attackAction = new InputAction("Attack", InputActionType.Button, "<Mouse>/leftButton");
+                _ownedFallbackActions.Add(_attackAction);
+            }
+            if (_sprintAction == null)
+            {
+                _sprintAction = new InputAction("Sprint", InputActionType.Button, "<Keyboard>/leftShift");
+                _ownedFallbackActions.Add(_sprintAction);
+            }
         }
 
         public void ApplySaveLoadout()
@@ -365,13 +432,27 @@ namespace Character
             var save = SaveManager.EnsureInstance();
             if (!save.IsWeaponUnlocked(weaponIndex)) return false;
 
-            save.Data.selectedWeapon = weaponIndex;
-            save.Save();
+            if (!ShootingRangeController.IsShootingRangeActive)
+            {
+                save.Data.selectedWeapon = weaponIndex;
+                save.Save();
+            }
             weaponController?.EquipWeapon((WeaponType)weaponIndex);
             RecalculateDerivedStats();
             AudioManager.Instance?.PlayUIClick();
             UIManager.Instance?.RefreshWeaponBar();
             return true;
+        }
+
+        public void RefillRangeSupplies()
+        {
+            if (IsDead) return;
+            CurrentHp = MaxHp;
+            CurrentArmor = MaxArmor;
+            FragGrenades = MaxFragGrenades;
+            TraumaKits = MaxTraumaKits;
+            MortarStrikeCharges = 1;
+            SyncHud();
         }
 
         public void OnEnemyKilled()
@@ -433,17 +514,30 @@ namespace Character
                 ApplyDamageFlash(Mathf.Clamp01(_damageFlashTimer / 0.14f));
             }
 
-            // CoD Regenerating Health after 3.5s out of enemy fire + Crimson edge vignette
-            _timeSinceLastDamage += dt;
-            if (_timeSinceLastDamage >= 3.5f && CurrentHp < MaxHp)
+            // CoD Regenerating Health after 3.8s out of enemy fire + Crimson edge vignette
+            if (EwJammerCooldownRemaining > 0f) EwJammerCooldownRemaining = Mathf.Max(0f, EwJammerCooldownRemaining - dt);
+            if (FriendlyDroneCooldownRemaining > 0f) FriendlyDroneCooldownRemaining = Mathf.Max(0f, FriendlyDroneCooldownRemaining - dt);
+            if (IsBleeding)
             {
-                IsRegeneratingHealth = true;
-                CurrentHp = Mathf.Min(MaxHp, CurrentHp + 22f * dt);
+                IsRegeneratingHealth = false;
+                _bleedTimer -= dt;
+                CurrentHp = Mathf.Max(1f, CurrentHp - 3.2f * dt);
                 UIManager.Instance?.UpdateHealth(CurrentHp, MaxHp);
+                if (_bleedTimer <= 0f) IsBleeding = false;
             }
             else
             {
-                IsRegeneratingHealth = false;
+                _timeSinceLastDamage += dt;
+                if (_timeSinceLastDamage >= 3.8f && CurrentHp < MaxHp)
+                {
+                    IsRegeneratingHealth = true;
+                    CurrentHp = Mathf.Min(MaxHp, CurrentHp + 20f * dt);
+                    UIManager.Instance?.UpdateHealth(CurrentHp, MaxHp);
+                }
+                else
+                {
+                    IsRegeneratingHealth = false;
+                }
             }
 
             var lowHpFactor = MaxHp > 0f ? Mathf.Clamp01((0.68f - CurrentHp / MaxHp) / 0.68f) : 0f;
@@ -457,6 +551,9 @@ namespace Character
             if (Keyboard.current != null)
             {
                 if (Keyboard.current.gKey.wasPressedThisFrame) TryThrowFragGrenade();
+                if (Keyboard.current.vKey.wasPressedThisFrame) TryThrowSmokeGrenade();
+                if (Keyboard.current.hKey.wasPressedThisFrame) TryTriggerEwJammerPulse();
+                if (Keyboard.current.uKey.wasPressedThisFrame) TryLaunchFriendlyDrone();
                 if (Keyboard.current.fKey.wasPressedThisFrame) TryCallMortarStrike();
                 if (Keyboard.current.qKey.wasPressedThisFrame) TryUseTraumaKit();
                 if (Keyboard.current.rKey.wasPressedThisFrame) weaponController?.StartReload();
@@ -659,7 +756,7 @@ namespace Character
         {
             if (count <= 0) return;
             FragGrenades = Mathf.Clamp(FragGrenades + count, 0, MaxFragGrenades);
-            UIManager.Instance?.UpdateEquipmentHud(FragGrenades, MortarStrikeCharges, KillStreakCount, IsUavReconActive, IsRegeneratingHealth);
+            UIManager.Instance?.UpdateEquipmentHud(FragGrenades, MortarStrikeCharges, KillStreakCount, IsUavReconActive, IsRegeneratingHealth, TraumaKits);
         }
 
         public bool TryThrowFragGrenade()
@@ -677,10 +774,23 @@ namespace Character
             var dir = flat.sqrMagnitude > 0.01f ? flat.normalized : transform.forward;
             var end = new Vector3(transform.position.x + dir.x * dist, 0.14f, transform.position.z + dir.z * dist);
 
-            StartCoroutine(FragGrenadeArcRoutine(start, end));
+            _activeOrdnanceRoutines.Add(StartCoroutine(FragGrenadeArcRoutine(start, end)));
             AudioManager.Instance?.PlayDash();
-            UIManager.Instance?.UpdateEquipmentHud(FragGrenades, MortarStrikeCharges, KillStreakCount, IsUavReconActive, IsRegeneratingHealth);
+            UIManager.Instance?.UpdateEquipmentHud(FragGrenades, MortarStrikeCharges, KillStreakCount, IsUavReconActive, IsRegeneratingHealth, TraumaKits);
             return true;
+        }
+
+        private void CancelActiveOrdnance()
+        {
+            StopAllCoroutines();
+            _activeOrdnanceRoutines.Clear();
+
+            for (var i = _activePooledGrenades.Count - 1; i >= 0; i--)
+            {
+                var gren = _activePooledGrenades[i];
+                if (gren != null && _fragGrenadePool != null) _fragGrenadePool.Release(gren);
+            }
+            _activePooledGrenades.Clear();
         }
 
         private IEnumerator FragGrenadeArcRoutine(Vector3 start, Vector3 target)
@@ -688,6 +798,7 @@ namespace Character
             InitializeGrenadePool();
             var gren = _fragGrenadePool.Get();
             if (gren == null) yield break;
+            _activePooledGrenades.Add(gren);
 
             const float flightTime = 0.62f;
             var elapsed = 0f;
@@ -708,20 +819,114 @@ namespace Character
 
             gren.transform.position = target;
             yield return Ease.GetWait(0.24f);
+            _activePooledGrenades.Remove(gren);
             _fragGrenadePool.Release(gren);
 
-            DetonateTacticalBlast(target, 4.8f * _blastRadiusMult, 145f * _blastDamageMult, Palette.RocketOrange, "M67 DETONATION");
+            DetonateTacticalBlast(target, 4.8f * _blastRadiusMult, 160f * _blastDamageMult, Palette.RocketOrange, "M67 DETONATION");
+        }
+
+        public bool TryThrowSmokeGrenade()
+        {
+            if (IsDead || SmokeGrenades <= 0 || _grenadeCooldownTimer > 0f) return false;
+            if (GameManager.Instance != null && GameManager.Instance.CurrentState != GameState.Playing) return false;
+
+            SmokeGrenades--;
+            _grenadeCooldownTimer = 0.65f;
+            var target = _latestAimWorldTarget ?? (transform.position + transform.forward * 7.5f);
+            target.y = 0.08f;
+            ModernWarfareDirector.EnsureInstance().SpawnSmokeCloud(target, 4.6f, 10.5f);
+            AudioManager.Instance?.PlaySmokeHiss();
+            FeelManager.Instance?.SpawnFloatingText(target + Vector3.up * 0.9f, "M18 SMOKE SCREEN!", Palette.CharacterSecondary);
+            return true;
+        }
+
+        public bool TryTriggerEwJammerPulse()
+        {
+            if (IsDead || EwJammerCooldownRemaining > 0f) return false;
+            if (GameManager.Instance != null && GameManager.Instance.CurrentState != GameState.Playing) return false;
+
+            EwJammerCooldownRemaining = 10f;
+            var center = transform.position;
+            VFXManager.Instance?.SpawnShockwaveRing(center, 30f, Palette.M3HeliosCoreCyan);
+            AudioManager.Instance?.PlayEwJamPulse();
+
+            var dropped = 0;
+            var drones = ModernWarfareDirector.ActiveDrones;
+            for (var i = drones.Count - 1; i >= 0; i--)
+            {
+                var d = drones[i];
+                if (d == null || d.IsDead || d.Kind == DroneKind.FriendlyReconStrike) continue;
+                var delta = d.transform.position - center;
+                delta.y = 0f;
+                if (delta.sqrMagnitude <= 15f * 15f)
+                {
+                    d.DisableByEwJammer();
+                    dropped++;
+                }
+            }
+            FeelManager.Instance?.SpawnFloatingText(center + Vector3.up * 1.4f,
+                dropped > 0 ? $"EW PULSE // {dropped} DRONE(S) JAMMED" : "EW ANTI-DRONE PULSE", Palette.M3HeliosCoreCyan);
+            return true;
+        }
+
+        public bool TryLaunchFriendlyDrone()
+        {
+            if (IsDead || FriendlyDroneCooldownRemaining > 0f) return false;
+            if (GameManager.Instance != null && GameManager.Instance.CurrentState != GameState.Playing) return false;
+
+            if (ModernWarfareDirector.IsPositionEwJammed(transform.position, out _))
+            {
+                AudioManager.Instance?.PlayRadioChirp();
+                UIManager.Instance?.TriggerThreatWarning("!! EW JAMMED — DESTROY JAMMER TOWER !!", 2.0f);
+                return false;
+            }
+
+            FriendlyDroneCooldownRemaining = 16f;
+            ModernWarfareDirector.EnsureInstance().SpawnDrone(transform.position + Vector3.up * 2.5f, DroneKind.FriendlyReconStrike);
+            AudioManager.Instance?.PlayFpvBuzz(0.24f);
+            FeelManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 1.5f, "RECON/STRIKE FPV LAUNCHED", Palette.M3HeliosCoreCyan);
+            return true;
+        }
+
+        public void AddTacticalResupply(int fragGain = 0, int smokeGain = 0, int traumaGain = 0)
+        {
+            if (fragGain > 0) FragGrenades = Mathf.Clamp(FragGrenades + fragGain, 0, MaxFragGrenades);
+            if (smokeGain > 0) SmokeGrenades = Mathf.Clamp(SmokeGrenades + smokeGain, 0, MaxSmokeGrenades);
+            if (traumaGain > 0) TraumaKits = Mathf.Clamp(TraumaKits + traumaGain, 0, MaxTraumaKits);
+            UIManager.Instance?.UpdateOperatorVitals(CurrentHp, MaxHp, CurrentArmor, MaxArmor, TraumaKits);
+            UIManager.Instance?.UpdateEquipmentHud(FragGrenades, MortarStrikeCharges, KillStreakCount, IsUavReconActive, IsRegeneratingHealth, TraumaKits);
+        }
+
+        public void InflictBleeding(float duration = 7f)
+        {
+            if (IsDead) return;
+            IsBleeding = true;
+            _bleedTimer = Mathf.Max(_bleedTimer, duration);
+            IsRegeneratingHealth = false;
+            FeelManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 1.3f, "BLEEDING! PRESS [Q]", Palette.EnemySecondary);
+        }
+
+        public void StopBleeding()
+        {
+            IsBleeding = false;
+            _bleedTimer = 0f;
         }
 
         public bool TryCallMortarStrike()
         {
             if (IsDead || MortarStrikeCharges <= 0) return false;
             if (GameManager.Instance != null && GameManager.Instance.CurrentState != GameState.Playing) return false;
+            if (ModernWarfareDirector.IsPositionEwJammed(transform.position, out _))
+            {
+                AudioManager.Instance?.PlayRadioChirp();
+                UIManager.Instance?.TriggerThreatWarning("!! EW JAMMED — DESTROY JAMMER TOWER !!", 2.2f);
+                return false;
+            }
 
             MortarStrikeCharges--;
             var center = _latestAimWorldTarget ?? (transform.position + transform.forward * 12f);
             center.y = 0f;
-            StartCoroutine(MortarBarrageRoutine(center));
+            _activeOrdnanceRoutines.Add(StartCoroutine(MortarBarrageRoutine(center)));
             UIManager.Instance?.TriggerThreatWarning("FRIENDLY CAS // 155MM ARTILLERY INBOUND", 2.6f);
             UIManager.Instance?.ShowMilestoneBanner("DANGER CLOSE // 155MM BARRAGE INBOUND");
             AudioManager.Instance?.PlayMilestoneSting();
@@ -749,25 +954,72 @@ namespace Character
             AudioManager.Instance?.PlayEnemyExplode();
             FeelManager.Instance?.TriggerCameraShake(0.42f);
 
-            var hitCount = Physics.OverlapSphereNonAlloc(center, radius, BlastOverlapBuffer, ~0, QueryTriggerInteraction.Ignore);
+            var hitCount = Physics.OverlapSphereNonAlloc(center, radius, BlastOverlapBuffer, Projectile.GetCombatHitLayerMask(), QueryTriggerInteraction.Ignore);
             BlastDamagedBuffer.Clear();
+            BlastRangeTargetBuffer.Clear();
             var anyHit = false;
             var anyKill = false;
             for (var i = 0; i < hitCount; i++)
             {
                 var t = BlastOverlapBuffer[i];
                 if (t == null) continue;
+                var target = Projectile.ResolveColliderTarget(t);
 
-                var barrel = t.GetComponentInParent<ExplosiveBarrel>();
-                if (barrel != null && !barrel.IsDetonated)
+                if (target.Kind == Projectile.TargetKind.Barrel && target.Barrel != null && !target.Barrel.IsDetonated)
                 {
-                    if (barrel.ApplyDamage(dmg)) anyKill = true;
+                    if (target.Barrel.ApplyDamage(dmg)) anyKill = true;
                     anyHit = true;
                     continue;
                 }
 
-                var enemy = t.GetComponentInParent<EnemyController>();
-                if (enemy == null || enemy.IsDead || !BlastDamagedBuffer.Add(enemy)) continue;
+                if (target.Kind == Projectile.TargetKind.RangeTarget && target.RangeTarget != null && !target.RangeTarget.IsKnockedDown && BlastRangeTargetBuffer.Add(target.RangeTarget))
+                {
+                    anyHit = true;
+                    if (target.RangeTarget.ApplyDamage(dmg, target.RangeTarget.transform.position + Vector3.up * 0.9f, isCrit: true))
+                    {
+                        anyKill = true;
+                    }
+                    continue;
+                }
+
+                if (target.Kind == Projectile.TargetKind.PhysicsProp && target.PhysicsProp != null)
+                {
+                    target.PhysicsProp.ApplyBlastImpulse(center, radius, dmg);
+                    continue;
+                }
+
+                if (target.Kind == Projectile.TargetKind.ArmoredVehicle && target.ArmoredVehicle != null && !target.ArmoredVehicle.IsDestroyed)
+                {
+                    anyHit = true;
+                    target.ArmoredVehicle.ApplyBallisticHit(dmg, center, Vector3.down, isExplosive: true, isArmorPiercing: true, isTopAttack: true);
+                    if (target.ArmoredVehicle.IsDestroyed) anyKill = true;
+                    continue;
+                }
+
+                if (target.Kind == Projectile.TargetKind.EwJammer && target.EwJammer != null && !target.EwJammer.IsDestroyed)
+                {
+                    anyHit = true;
+                    target.EwJammer.ApplyDamage(dmg, center, isExplosive: true);
+                    if (target.EwJammer.IsDestroyed) anyKill = true;
+                    continue;
+                }
+
+                if (target.Kind == Projectile.TargetKind.Drone && target.Drone != null && !target.Drone.IsDead)
+                {
+                    anyHit = true;
+                    target.Drone.ApplyDamage(dmg, center);
+                    if (target.Drone.IsDead) anyKill = true;
+                    continue;
+                }
+
+                if (target.Kind == Projectile.TargetKind.DestructibleCover && target.DestructibleCover != null && !target.DestructibleCover.IsDestroyed)
+                {
+                    target.DestructibleCover.ApplyDamage(dmg, center, isExplosive: true);
+                    continue;
+                }
+
+                if (target.Kind != Projectile.TargetKind.Enemy || target.Enemy == null || target.Enemy.IsDead || !BlastDamagedBuffer.Add(target.Enemy)) continue;
+                var enemy = target.Enemy;
 
                 anyHit = true;
                 var wasDead = enemy.IsDead;
@@ -803,11 +1055,13 @@ namespace Character
             if (GameManager.Instance != null && GameManager.Instance.CurrentState != GameState.Playing) return false;
 
             var patchedSquad = SquadDirector.Instance != null && SquadDirector.Instance.TryPatchNearestDownedMember(transform.position, 8.0f);
-            if (!patchedSquad && CurrentArmor >= MaxArmor * 0.98f && CurrentHp >= MaxHp * 0.98f)
+            if (!IsBleeding && !patchedSquad && CurrentArmor >= MaxArmor * 0.98f && CurrentHp >= MaxHp * 0.98f)
             {
                 return false;
             }
 
+            var stoppedBleed = IsBleeding;
+            StopBleeding();
             TraumaKits--;
             _armorCooldownTimer = 0.65f;
             CurrentArmor = MaxArmor;
@@ -815,7 +1069,7 @@ namespace Character
             AudioManager.Instance?.PlayPickupBlip();
             VFXManager.Instance?.Play(VfxKind.HitSpark, transform.position + Vector3.up * 0.9f, Palette.M3HeliosCoreCyan);
             FeelManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 1.1f,
-                patchedSquad ? "TRAUMA PATCH + PLATES" : "PLATES LOCKED // +45 HP", Palette.M3HeliosCoreCyan);
+                stoppedBleed ? "TOURNIQUET APPLIED // BLEED STOPPED" : (patchedSquad ? "TRAUMA PATCH + PLATES" : "PLATES LOCKED // +45 HP"), Palette.M3HeliosCoreCyan);
             UIManager.Instance?.UpdateOperatorVitals(CurrentHp, MaxHp, CurrentArmor, MaxArmor, TraumaKits);
             UIManager.Instance?.UpdateEquipmentHud(FragGrenades, MortarStrikeCharges, KillStreakCount, IsUavReconActive, IsRegeneratingHealth, TraumaKits);
             return true;
@@ -834,9 +1088,15 @@ namespace Character
             UIManager.Instance?.UpdateOperatorVitals(CurrentHp, MaxHp, CurrentArmor, MaxArmor, TraumaKits);
         }
 
-        public void TakeDamage(float dmg, Vector3? sourceWorldPos = null)
+        public void TakeDamage(float dmg, Vector3? sourceWorldPos = null, bool isExplosive = false, bool inflictBleed = false)
         {
             if (IsDead || _invulnTimer > 0f || dmg <= 0f) return;
+
+            if (isExplosive && ModernWarfareDirector.IsPositionInTrench(transform.position))
+            {
+                dmg *= 0.55f;
+                FeelManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 1.4f, "TRENCH COVER -45%", Palette.RadarGreen);
+            }
 
             _timeSinceLastDamage = 0f;
             IsRegeneratingHealth = false;
@@ -860,6 +1120,10 @@ namespace Character
             }
 
             CurrentHp = Mathf.Max(0f, CurrentHp - remainingDmg);
+            if (inflictBleed || (CurrentArmor <= 0.1f && remainingDmg >= 20f))
+            {
+                InflictBleeding(7f);
+            }
             _invulnTimer = 0.28f;
             _damageFlashTimer = 0.14f;
             ApplyDamageFlash(1f);
@@ -903,6 +1167,7 @@ namespace Character
 
         public void ResetPlayer()
         {
+            CancelActiveOrdnance();
             IsDead = false;
             _dashTimer = 0f;
             _dashCooldownTimer = 0f;
@@ -911,7 +1176,11 @@ namespace Character
             _armorCooldownTimer = 0f;
             _timeSinceLastDamage = 10f;
             IsRegeneratingHealth = false;
+            StopBleeding();
             FragGrenades = 3;
+            SmokeGrenades = 3;
+            EwJammerCooldownRemaining = 0f;
+            FriendlyDroneCooldownRemaining = 0f;
             TraumaKits = 2;
             KillStreakCount = 0;
             IsUavReconActive = false;

@@ -6,6 +6,7 @@ using Character;
 using Combat;
 using Core;
 using Enemies;
+using ModernWarfare;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -36,8 +37,8 @@ namespace UI
         private static readonly string[] WeaponNames = { "M4A1 CARBINE", "M870 SHOTGUN", "MK14 EBR", "RPG-7 HEAT", "AN-94 ABAKAN", "VECTOR .45", "M249 SAW", "M32 MGL", "M16A4 BURST", "XM25 PUNISHER" };
         private static readonly string[] WeaponBarLabels = { "M4A1", "M870", "MK14", "RPG7", "AN94", "VEC.45", "M249", "M32", "M16A4", "XM25" };
         private static readonly string[] WeaponShortTags = { "5.56 AUTO", "12G PUMP", "7.62 SEMI", "85MM HEAT", "2X BURST", ".45 ACP", "5.56 SAW", "40MM MGL", "3X BURST", "25MM SMART" };
-        private static readonly string[] WeaponCaliberModes = { "5.56x45 NATO · 800 RPM", "12 GAUGE · 00 BUCKSHOT", "7.62x51 AP · SEMI", "85MM PG-7V · 2-STAGE", "5.45x39 · 1800 RPM 2X", ".45 ACP · 1200 SUPER-V", "5.56x45 · TRACER BELT", "40MM · 6-SHOT ROTARY", "5.56x45 · 3-RD BURST ONLY", "25x40MM · PROX AIRBURST" };
-        private static readonly int[] WeaponCosts = { 0, 150, 300, 450, 140, 200, 380, 520, 180, 480 };
+        private static readonly string[] WeaponCaliberModes = { "5.56x45 NATO · 630 RPM", "12 GAUGE · 00 BUCKSHOT", "7.62x51 AP · SEMI", "85MM PG-7V · 2-STAGE", "5.45x39 · 1800 RPM 2X", ".45 ACP · 1200 SUPER-V", "5.56x45 · TRACER BELT", "40MM · 6-SHOT ROTARY", "5.56x45 · 3-RD BURST ONLY", "25x40MM · PROX AIRBURST" };
+        private static readonly int[] WeaponCosts = { 0, 150, 260, 420, 160, 220, 380, 500, 200, 460 };
         private static readonly string[] SkinNames = { "RANGER OLIVE", "DESERT TAN", "NIGHT OPS" };
         private static readonly int[] SkinCosts = { 0, 180, 280 };
         private static readonly string[] UpgradeKeys = { "armor", "firepower", "thruster", "greed" };
@@ -240,6 +241,39 @@ namespace UI
         [SerializeField] private TextMeshProUGUI endedBadgeCreditsValue;
 
         private Coroutine _hpTween;
+        private bool _hpBarDirty;
+        private float _hpTargetFill = 1f;
+        private int _lastHpCurrentInt = int.MinValue;
+        private int _lastHpMaxInt = int.MinValue;
+        private float _lastDashFill = -1f;
+        private int _lastVitalsArmorFillStep = -1;
+        private float _radarUpdateTimer;
+        private float _compassUpdateTimer;
+        private float _mwTacUpdateTimer;
+        private SaveManager _cachedSaveManager;
+
+        [SerializeField] private Button smokeButton;
+        [SerializeField] private TextMeshProUGUI smokeStatusText;
+        [SerializeField] private Button ewPulseButton;
+        [SerializeField] private TextMeshProUGUI ewPulseStatusText;
+        [SerializeField] private Button friendlyDroneButton;
+        [SerializeField] private TextMeshProUGUI friendlyDroneStatusText;
+
+        private TextMeshProUGUI _hpStatusLabel;
+        private int _lastHpStatusMode = -1;
+        private int _lastSmokeCount = -1;
+        private int _lastEwSec = -2;
+        private int _lastDroneSec = -2;
+        private bool _lastRangeStandbyApplied;
+        private Image _opticTintImg;
+        private TextMeshProUGUI _opticStampTxt;
+        private Image[] _opticBrackets;
+        private TextMeshProUGUI _choiceHeaderTxt;
+        private TextMeshProUGUI _choiceContextTxt;
+        private TextMeshProUGUI _choiceOptATitle;
+        private TextMeshProUGUI _choiceOptABody;
+        private TextMeshProUGUI _choiceOptBTitle;
+        private TextMeshProUGUI _choiceOptBBody;
         private Coroutine _transitionTween;
         private Coroutine _milestoneRoutine;
         private Coroutine _radioRoutine;
@@ -291,6 +325,7 @@ namespace UI
         public string CurrentAmmoText { get; private set; } = "30 // INF";
         public string DisplayedAmmoLabel => ammoHudText != null ? ammoHudText.text : CurrentAmmoText;
         public bool IsNvgHudActive { get; private set; }
+        public bool IsThermalHudActive { get; private set; }
 
         public float HpBarFill => hpFillImage != null ? hpFillImage.fillAmount : 0f;
         public float TitleAlpha => titleGroup != null ? titleGroup.alpha : 0f;
@@ -1029,6 +1064,21 @@ namespace UI
                 traumaKitButton.onClick.RemoveAllListeners();
                 traumaKitButton.onClick.AddListener(() => PlayerController.Instance?.TryUseTraumaKit());
             }
+            if (smokeButton != null)
+            {
+                smokeButton.onClick.RemoveAllListeners();
+                smokeButton.onClick.AddListener(() => PlayerController.Instance?.TryThrowSmokeGrenade());
+            }
+            if (ewPulseButton != null)
+            {
+                ewPulseButton.onClick.RemoveAllListeners();
+                ewPulseButton.onClick.AddListener(() => PlayerController.Instance?.TryTriggerEwJammerPulse());
+            }
+            if (friendlyDroneButton != null)
+            {
+                friendlyDroneButton.onClick.RemoveAllListeners();
+                friendlyDroneButton.onClick.AddListener(() => PlayerController.Instance?.TryLaunchFriendlyDrone());
+            }
 
             if (titleResetCampaignButton != null)
             {
@@ -1232,13 +1282,40 @@ namespace UI
             }
 
             if (hudGroup == null || !(hudGroup.alpha > 0.1f)) return;
+            if (_hpBarDirty && hpFillImage != null)
+            {
+                var nextFill = Mathf.MoveTowards(hpFillImage.fillAmount, _hpTargetFill, unscaledDt * 3.5f);
+                hpFillImage.fillAmount = nextFill;
+                if (Mathf.Abs(nextFill - _hpTargetFill) <= 0.0005f)
+                {
+                    hpFillImage.fillAmount = _hpTargetFill;
+                    _hpBarDirty = false;
+                }
+            }
             if (GameManager.Instance == null || GameManager.Instance.CurrentState == GameState.Playing)
             {
                 _missionElapsedSeconds += Time.deltaTime;
-                UpdateCompassAndClock();
+                _compassUpdateTimer -= unscaledDt;
+                if (_compassUpdateTimer <= 0f)
+                {
+                    _compassUpdateTimer = 0.10f;
+                    UpdateCompassAndClock();
+                }
             }
             UpdateSquadRosterHud();
-            UpdateTacticalRadar();
+            _mwTacUpdateTimer -= unscaledDt;
+            if (_mwTacUpdateTimer <= 0f)
+            {
+                _mwTacUpdateTimer = 0.10f;
+                UpdateModernWarfareTacBar();
+                UpdateOperatorStatusLabel();
+            }
+            _radarUpdateTimer -= unscaledDt;
+            if (_radarUpdateTimer <= 0f)
+            {
+                _radarUpdateTimer = 0.05f;
+                UpdateTacticalRadar();
+            }
         }
 
         public void ResetMissionClock()
@@ -1253,6 +1330,18 @@ namespace UI
 
         private void ResetHudDirtyCaches()
         {
+            _lastHpCurrentInt = int.MinValue;
+            _lastHpMaxInt = int.MinValue;
+            _lastDashFill = -1f;
+            _lastVitalsArmorFillStep = -1;
+            _radarUpdateTimer = 0f;
+            _compassUpdateTimer = 0f;
+            _mwTacUpdateTimer = 0f;
+            _lastHpStatusMode = -1;
+            _lastSmokeCount = -1;
+            _lastEwSec = -2;
+            _lastDroneSec = -2;
+            _lastRangeStandbyApplied = false;
             _lastCompassHeading = int.MinValue;
             _lastCompassWpDeg = int.MinValue;
             _lastCompassWpDist = int.MinValue;
@@ -1350,7 +1439,8 @@ namespace UI
 
             if (intelHudCountText != null)
             {
-                var count = SaveManager.EnsureInstance().DiscoveredIntelCount;
+                _cachedSaveManager ??= SaveManager.EnsureInstance();
+                var count = _cachedSaveManager.DiscoveredIntelCount;
                 if (count != _lastIntelCount)
                 {
                     _lastIntelCount = count;
@@ -1495,24 +1585,27 @@ namespace UI
 
         public void UpdateHealth(float current, float max)
         {
-            var targetFill = max > 0f ? Mathf.Clamp01(current / max) : 0f;
-            if (hpValueText != null)
+            _hpTargetFill = max > 0f ? Mathf.Clamp01(current / max) : 0f;
+            var curInt = Mathf.CeilToInt(current);
+            var maxInt = Mathf.RoundToInt(max);
+            if (hpValueText != null && (curInt != _lastHpCurrentInt || maxInt != _lastHpMaxInt))
             {
-                hpValueText.text = Mathf.CeilToInt(current) + " / " + Mathf.RoundToInt(max);
+                _lastHpCurrentInt = curInt;
+                _lastHpMaxInt = maxInt;
+                hpValueText.text = curInt + " / " + maxInt;
             }
 
             if (hpFillImage == null) return;
-            if (_hpTween != null) StopCoroutine(_hpTween);
-            var start = hpFillImage.fillAmount;
-            _hpTween = StartCoroutine(TweenImageFill(hpFillImage, start, targetFill, 0.30f));
+            _hpBarDirty = Mathf.Abs(hpFillImage.fillAmount - _hpTargetFill) > 0.0005f;
         }
 
         public void UpdateDashCooldown(float readyNormalized)
         {
-            if (dashFillImage != null)
-            {
-                dashFillImage.fillAmount = Mathf.Clamp01(readyNormalized);
-            }
+            if (dashFillImage == null) return;
+            var clamped = Mathf.Clamp01(readyNormalized);
+            if (Mathf.Abs(clamped - _lastDashFill) <= 0.002f) return;
+            _lastDashFill = clamped;
+            dashFillImage.fillAmount = clamped;
         }
 
         public void UpdateMissionStatus(string actTitle, int activeHostiles, string objectiveText)
@@ -1541,16 +1634,6 @@ namespace UI
 
         public void UpdateEquipmentHud(int fragCount, int mortarCharges, int streak, bool uavOnline, bool isRegen, int traumaKits = -1)
         {
-            if (isrFillImage != null)
-            {
-                isrFillImage.fillAmount = Mathf.Clamp01(streak / 5f);
-                isrFillImage.color = uavOnline ? Palette.RadarGreen : Palette.Accent;
-            }
-            if (hpFillImage != null && isRegen)
-            {
-                hpFillImage.color = Palette.HealthGreen;
-            }
-
             if (_lastEquipInit && fragCount == _lastEquipFrag && mortarCharges == _lastEquipMortar &&
                 streak == _lastEquipStreak && uavOnline == _lastEquipUav &&
                 isRegen == _lastEquipRegen && traumaKits == _lastEquipKits)
@@ -1564,6 +1647,16 @@ namespace UI
             _lastEquipUav = uavOnline;
             _lastEquipRegen = isRegen;
             _lastEquipKits = traumaKits;
+
+            if (isrFillImage != null)
+            {
+                isrFillImage.fillAmount = Mathf.Clamp01(streak / 5f);
+                isrFillImage.color = uavOnline ? Palette.RadarGreen : Palette.Accent;
+            }
+            if (hpFillImage != null && isRegen)
+            {
+                hpFillImage.color = Palette.HealthGreen;
+            }
 
             if (fragCountText != null)
             {
@@ -1598,23 +1691,27 @@ namespace UI
 
         public void UpdateOperatorVitals(float currentHp, float maxHp, float currentArmor, float maxArmor, int traumaKits)
         {
-            if (armorFillImage != null)
-            {
-                armorFillImage.fillAmount = maxArmor > 0f ? Mathf.Clamp01(currentArmor / maxArmor) : 0f;
-                armorFillImage.color = currentArmor <= 0.1f ? Palette.EnemySecondary : Palette.M3HeliosCoreCyan;
-            }
-
+            var armorFill = maxArmor > 0f ? Mathf.Clamp01(currentArmor / maxArmor) : 0f;
+            var armorFillStep = Mathf.RoundToInt(armorFill * 200f);
             var armorCeil = currentArmor > 0.1f ? Mathf.CeilToInt(currentArmor) : 0;
             var maxArmorInt = Mathf.RoundToInt(maxArmor);
-            if (_lastVitalsInit && armorCeil == _lastVitalsArmorCeil && maxArmorInt == _lastVitalsMaxArmor &&
+            if (_lastVitalsInit && armorFillStep == _lastVitalsArmorFillStep &&
+                armorCeil == _lastVitalsArmorCeil && maxArmorInt == _lastVitalsMaxArmor &&
                 traumaKits == _lastVitalsKits)
             {
                 return;
             }
             _lastVitalsInit = true;
+            _lastVitalsArmorFillStep = armorFillStep;
             _lastVitalsArmorCeil = armorCeil;
             _lastVitalsMaxArmor = maxArmorInt;
             _lastVitalsKits = traumaKits;
+
+            if (armorFillImage != null)
+            {
+                armorFillImage.fillAmount = armorFill;
+                armorFillImage.color = currentArmor <= 0.1f ? Palette.EnemySecondary : Palette.M3HeliosCoreCyan;
+            }
 
             if (armorValueText != null)
             {
@@ -1689,13 +1786,27 @@ namespace UI
 
         public void UpdateAmmoHud(int currentMag, int magCapacity, bool isReloading, float reloadProgress)
         {
-            var wIdx = Mathf.Clamp(SaveManager.EnsureInstance().Data.selectedWeapon, 0, WeaponNames.Length - 1);
             var playerWpn = Character.PlayerController.Instance != null ? Character.PlayerController.Instance.Weapon : null;
+            var wIdx = playerWpn != null
+                ? Mathf.Clamp((int)playerWpn.CurrentWeapon, 0, WeaponNames.Length - 1)
+                : Mathf.Clamp(SaveManager.EnsureInstance().Data.selectedWeapon, 0, WeaponNames.Length - 1);
             var isShellByShell = (playerWpn != null && playerWpn.ActiveReloadStyle == Combat.ReloadStyle.ShellByShellShotgun)
                                  || wIdx == (int)Combat.WeaponType.ScatterShotgun;
 
             var reloadPct = isReloading ? Mathf.RoundToInt(reloadProgress * 100f) : 100;
             var lowMag = !isReloading && currentMag <= Mathf.Max(2, magCapacity / 4);
+
+            if (_lastAmmoInit && currentMag == _lastAmmoMag && magCapacity == _lastAmmoCap &&
+                isReloading == _lastAmmoReloading && reloadPct == _lastAmmoReloadPct && wIdx == _lastAmmoWeaponIdx)
+            {
+                return;
+            }
+            _lastAmmoInit = true;
+            _lastAmmoMag = currentMag;
+            _lastAmmoCap = magCapacity;
+            _lastAmmoReloading = isReloading;
+            _lastAmmoReloadPct = reloadPct;
+            _lastAmmoWeaponIdx = wIdx;
 
             if (reloadProgressFill != null)
             {
@@ -1709,18 +1820,6 @@ namespace UI
                 }
                 reloadProgressFill.color = isReloading ? Palette.C4Amber : (lowMag ? Palette.EnemySecondary : Palette.Accent);
             }
-
-            if (_lastAmmoInit && currentMag == _lastAmmoMag && magCapacity == _lastAmmoCap &&
-                isReloading == _lastAmmoReloading && reloadPct == _lastAmmoReloadPct && wIdx == _lastAmmoWeaponIdx)
-            {
-                return;
-            }
-            _lastAmmoInit = true;
-            _lastAmmoMag = currentMag;
-            _lastAmmoCap = magCapacity;
-            _lastAmmoReloading = isReloading;
-            _lastAmmoReloadPct = reloadPct;
-            _lastAmmoWeaponIdx = wIdx;
 
             if (isReloading && isShellByShell)
             {
@@ -1736,9 +1835,18 @@ namespace UI
                 CurrentAmmoText = isReloading ? "RELOADING..." : (currentMag + " // INF");
                 if (ammoHudText != null)
                 {
-                    ammoHudText.text = isReloading
-                        ? ("RELOADING  " + reloadPct + "%")
-                        : ($"{currentMag:00} / {magCapacity:00}  [R]");
+                    if (isReloading)
+                    {
+                        ammoHudText.text = "RELOADING  " + reloadPct + "%";
+                    }
+                    else if (playerWpn != null && !playerWpn.IsInfiniteReserve)
+                    {
+                        ammoHudText.text = $"{currentMag:00} / {playerWpn.CurrentReserveAmmo:000}  [R]";
+                    }
+                    else
+                    {
+                        ammoHudText.text = $"{currentMag:00} / {magCapacity:00}  [R]";
+                    }
                     ammoHudText.color = isReloading ? Palette.C4Amber : (lowMag ? Palette.EnemySecondary : Palette.CharacterSecondary);
                 }
             }
@@ -1765,15 +1873,158 @@ namespace UI
 
         public void SetNvgActive(bool active)
         {
-            IsNvgHudActive = active;
+            SetOpticMode(active ? TacticalOpticMode.NightVision : TacticalOpticMode.Off);
+        }
+
+        public void SetOpticMode(TacticalOpticMode mode)
+        {
+            IsNvgHudActive = mode == TacticalOpticMode.NightVision;
+            IsThermalHudActive = mode == TacticalOpticMode.Thermal;
             if (nvgOverlayGroup != null)
             {
-                nvgOverlayGroup.alpha = active ? 0.85f : 0f;
+                nvgOverlayGroup.alpha = mode switch
+                {
+                    TacticalOpticMode.NightVision => 0.85f,
+                    TacticalOpticMode.Thermal => 0.55f,
+                    _ => 0f
+                };
+                EnsureOpticOverlayRefs();
+                if (_opticTintImg != null)
+                {
+                    _opticTintImg.color = mode == TacticalOpticMode.Thermal
+                        ? new Color(0.16f, 0.34f, 0.54f, 0.14f)
+                        : Palette.WithAlpha(Palette.NvgPhosphor, 0.11f);
+                }
+                var bracketCol = mode == TacticalOpticMode.Thermal
+                    ? Palette.WithAlpha(Palette.C4Amber, 0.78f)
+                    : Palette.WithAlpha(Palette.NvgPhosphor, 0.72f);
+                if (_opticBrackets != null)
+                {
+                    for (var i = 0; i < _opticBrackets.Length; i++)
+                    {
+                        if (_opticBrackets[i] != null) _opticBrackets[i].color = bracketCol;
+                    }
+                }
+                if (_opticStampTxt != null)
+                {
+                    _opticStampTxt.text = mode == TacticalOpticMode.Thermal
+                        ? "AN/PAS-13 THERMAL FLIR // HEAT-SIG LOCK // SMOKE PEN"
+                        : "AN/PVS-31 NIGHT VISION // IR GAIN AUTO // REC";
+                    _opticStampTxt.color = mode == TacticalOpticMode.Thermal
+                        ? Palette.WithAlpha(Palette.C4Amber, 0.94f)
+                        : Palette.WithAlpha(Palette.NvgPhosphor, 0.94f);
+                }
             }
 
             if (nvgStatusText == null) return;
-            nvgStatusText.text = active ? "[N] FLIR: ON" : "[N] FLIR: OFF";
-            nvgStatusText.color = active ? Palette.NvgPhosphor : Palette.MutedText;
+            nvgStatusText.text = mode switch
+            {
+                TacticalOpticMode.NightVision => "[N] NVG: ON",
+                TacticalOpticMode.Thermal => "[N] FLIR: ON",
+                _ => "[N] OPTIC: OFF"
+            };
+            nvgStatusText.color = mode switch
+            {
+                TacticalOpticMode.NightVision => Palette.NvgPhosphor,
+                TacticalOpticMode.Thermal => Palette.C4Amber,
+                _ => Palette.MutedText
+            };
+        }
+
+        private void EnsureOpticOverlayRefs()
+        {
+            if (nvgOverlayGroup == null || _opticTintImg != null) return;
+            var t = nvgOverlayGroup.transform;
+            _opticTintImg = t.Find("NvgPhosphorTint")?.GetComponent<Image>();
+            _opticStampTxt = t.Find("NvgHudStamp")?.GetComponent<TextMeshProUGUI>();
+            string[] names =
+            {
+                "NvgBracketTL_H", "NvgBracketTL_V", "NvgBracketTR_H", "NvgBracketTR_V",
+                "NvgBracketBL_H", "NvgBracketBL_V", "NvgBracketBR_H", "NvgBracketBR_V"
+            };
+            _opticBrackets = new Image[names.Length];
+            for (var i = 0; i < names.Length; i++)
+            {
+                _opticBrackets[i] = t.Find(names[i])?.GetComponent<Image>();
+            }
+        }
+
+        public void BindModernWarfareTacBar(
+            Button smkBtn, TextMeshProUGUI smkTxt,
+            Button ewBtn, TextMeshProUGUI ewTxt,
+            Button droneBtn, TextMeshProUGUI droneTxt)
+        {
+            smokeButton = smkBtn;
+            smokeStatusText = smkTxt;
+            ewPulseButton = ewBtn;
+            ewPulseStatusText = ewTxt;
+            friendlyDroneButton = droneBtn;
+            friendlyDroneStatusText = droneTxt;
+        }
+
+        private void UpdateModernWarfareTacBar()
+        {
+            var player = PlayerController.Instance;
+            if (player == null) return;
+
+            if (smokeStatusText != null && player.SmokeGrenades != _lastSmokeCount)
+            {
+                _lastSmokeCount = player.SmokeGrenades;
+                smokeStatusText.text = $"[V] SMOKE x{_lastSmokeCount}";
+                smokeStatusText.color = _lastSmokeCount > 0 ? Palette.CharacterSecondary : Palette.MutedText;
+            }
+
+            var ewSec = player.EwJammerCooldownRemaining > 0.05f ? Mathf.CeilToInt(player.EwJammerCooldownRemaining) : 0;
+            if (ewPulseStatusText != null && ewSec != _lastEwSec)
+            {
+                _lastEwSec = ewSec;
+                ewPulseStatusText.text = ewSec > 0 ? $"[H] EW {ewSec}s" : "[H] EW READY";
+                ewPulseStatusText.color = ewSec > 0 ? Palette.MutedText : Palette.M3HeliosCoreCyan;
+            }
+
+            var jammed = ModernWarfareDirector.IsPositionEwJammed(player.transform.position, out _);
+            var droneSec = jammed ? -1 : (player.FriendlyDroneCooldownRemaining > 0.05f ? Mathf.CeilToInt(player.FriendlyDroneCooldownRemaining) : 0);
+            if (friendlyDroneStatusText != null && droneSec != _lastDroneSec)
+            {
+                _lastDroneSec = droneSec;
+                friendlyDroneStatusText.text = droneSec < 0
+                    ? "[U] EW JAMMED"
+                    : (droneSec > 0 ? $"[U] FPV {droneSec}s" : "[U] FPV READY");
+                friendlyDroneStatusText.color = droneSec < 0
+                    ? Palette.BossPurple
+                    : (droneSec > 0 ? Palette.MutedText : Palette.HealthGreen);
+            }
+        }
+
+        private void UpdateOperatorStatusLabel()
+        {
+            var player = PlayerController.Instance;
+            if (player == null) return;
+            if (_hpStatusLabel == null && hpValueText != null && hpValueText.transform.parent != null)
+            {
+                _hpStatusLabel = hpValueText.transform.parent.Find("HPLabel")?.GetComponent<TextMeshProUGUI>();
+            }
+            if (_hpStatusLabel == null) return;
+
+            var mode = player.IsBleeding ? 2 : (ModernWarfareDirector.IsPositionInTrench(player.transform.position) ? 1 : 0);
+            if (mode == _lastHpStatusMode) return;
+            _lastHpStatusMode = mode;
+
+            if (mode == 2)
+            {
+                _hpStatusLabel.text = "!! BLEEDING [Q]";
+                _hpStatusLabel.color = Palette.EnemySecondary;
+            }
+            else if (mode == 1)
+            {
+                _hpStatusLabel.text = "TRENCH -45%";
+                _hpStatusLabel.color = Palette.RadarGreen;
+            }
+            else
+            {
+                _hpStatusLabel.text = "NOMAD-1";
+                _hpStatusLabel.color = Palette.MutedText;
+            }
         }
 
         public void UpdateSquadOrderUI(SquadOrder order)
@@ -1806,7 +2057,24 @@ namespace UI
         private void UpdateSquadRosterHud()
         {
             var squad = SquadDirector.Instance;
-            if (squad == null || squadMemberBars == null) return;
+            if (squad == null)
+            {
+                if (ShootingRangeController.IsShootingRangeActive && !_lastRangeStandbyApplied && squadMemberBars != null)
+                {
+                    _lastRangeStandbyApplied = true;
+                    for (var i = 0; i < squadMemberBars.Length; i++)
+                    {
+                        if (squadMemberBars[i] != null) squadMemberBars[i].fillAmount = 0f;
+                        if (squadMemberStatusTexts != null && i < squadMemberStatusTexts.Length && squadMemberStatusTexts[i] != null)
+                        {
+                            squadMemberStatusTexts[i].text = "STANDBY";
+                            squadMemberStatusTexts[i].color = Palette.MutedText;
+                        }
+                    }
+                }
+                return;
+            }
+            if (squadMemberBars == null) return;
             var members = squad.Members;
             for (var i = 0; i < squadMemberBars.Length; i++)
             {
@@ -1888,6 +2156,20 @@ namespace UI
 
             var player = PlayerController.Instance;
             var playerPos = player.transform.position;
+            var isEwJammed = ModernWarfareDirector.IsPositionEwJammed(playerPos, out var jamIntensity);
+            if (radarUavStatusText != null)
+            {
+                if (isEwJammed)
+                {
+                    radarUavStatusText.text = "EW JAMMED!";
+                    radarUavStatusText.color = Palette.BossPurple;
+                }
+                else
+                {
+                    radarUavStatusText.text = player.IsUavReconActive ? "ISR LIVE" : "GRID 38T";
+                    radarUavStatusText.color = player.IsUavReconActive ? Palette.RadarGreen : Palette.MutedText;
+                }
+            }
             var radiusPx = Mathf.Min(radarContainerRect.rect.width, radarContainerRect.rect.height) * 0.5f - 12f;
             if (radiusPx < 24f) radiusPx = 56f;
             const float radarWorldRange = 36f;
@@ -1916,8 +2198,12 @@ namespace UI
                     if (!show) continue;
 
                     var pos = MapWorldToRadar(members[i].transform.position, playerPos, radarWorldRange, radiusPx, true);
-                    dot.rectTransform.anchoredPosition = pos;
-                    dot.color = members[i].IsDowned ? Palette.EnemySecondary : Palette.SquadBlue;
+                    if ((pos - dot.rectTransform.anchoredPosition).sqrMagnitude > 0.25f)
+                    {
+                        dot.rectTransform.anchoredPosition = pos;
+                    }
+                    var squadCol = members[i].IsDowned ? Palette.EnemySecondary : Palette.SquadBlue;
+                    if (dot.color != squadCol) dot.color = squadCol;
                 }
             }
 
@@ -1933,13 +2219,17 @@ namespace UI
                     if (!show) continue;
 
                     var pos = MapWorldToRadar(nodes[i].transform.position, playerPos, radarWorldRange, radiusPx, true);
-                    dot.rectTransform.anchoredPosition = pos;
-                    dot.color = nodes[i].Kind switch
+                    if ((pos - dot.rectTransform.anchoredPosition).sqrMagnitude > 0.25f)
+                    {
+                        dot.rectTransform.anchoredPosition = pos;
+                    }
+                    var objCol = nodes[i].Kind switch
                     {
                         ObjectiveNodeKind.HelipadEvacLZ or ObjectiveNodeKind.BoatExfilDock or ObjectiveNodeKind.TunnelBreachExit or ObjectiveNodeKind.FreightLiftExit => Palette.RadarGreen,
                         ObjectiveNodeKind.IntelTerminal => Palette.M3HeliosCoreCyan,
                         _ => Palette.C4Amber
                     };
+                    if (dot.color != objCol) dot.color = objCol;
                 }
             }
 
@@ -1971,10 +2261,19 @@ namespace UI
                     if (dot.gameObject.activeSelf != show) dot.gameObject.SetActive(show);
                     if (!show) continue;
                     activeEnemyBlips++;
-                    dot.rectTransform.anchoredPosition = mappedPos;
+                    if (isEwJammed)
+                    {
+                        mappedPos += new Vector2(UnityEngine.Random.Range(-14f, 14f), UnityEngine.Random.Range(-14f, 14f)) * jamIntensity;
+                    }
+                    if ((mappedPos - dot.rectTransform.anchoredPosition).sqrMagnitude > 0.25f)
+                    {
+                        dot.rectTransform.anchoredPosition = mappedPos;
+                    }
                     var isBoss = target.Archetype == EnemyArchetype.Boss;
-                    dot.color = isBoss ? Palette.BossPurple : Palette.EnemySecondary;
-                    dot.rectTransform.localScale = isBoss ? new Vector3(1.45f, 1.45f, 1f) : Vector3.one;
+                    var enemyCol = isBoss ? Palette.BossPurple : Palette.EnemySecondary;
+                    if (dot.color != enemyCol) dot.color = enemyCol;
+                    var enemyScale = isBoss ? new Vector3(1.45f, 1.45f, 1f) : Vector3.one;
+                    if (dot.rectTransform.localScale != enemyScale) dot.rectTransform.localScale = enemyScale;
                 }
             }
             RadarEnemyActiveCount = activeEnemyBlips;
@@ -2063,7 +2362,9 @@ namespace UI
         {
             if (weaponSlotButtons == null) return;
             var save = SaveManager.EnsureInstance();
-            var selected = save.Data.selectedWeapon;
+            var selected = (ShootingRangeController.IsShootingRangeActive && PlayerController.Instance != null && PlayerController.Instance.Weapon != null)
+                ? (int)PlayerController.Instance.Weapon.CurrentWeapon
+                : save.Data.selectedWeapon;
 
             if (weaponCaliberText != null && selected >= 0 && selected < WeaponCaliberModes.Length)
             {
@@ -2264,6 +2565,40 @@ namespace UI
             }
         }
 
+        public void PresentNarrativeDilemma(NarrativeDilemma dilemma, System.Action<bool> onDecision)
+        {
+            if (coreChoiceGroup != null)
+            {
+                var t = coreChoiceGroup.transform;
+                if (_choiceHeaderTxt == null) _choiceHeaderTxt = t.Find("ChoiceContainer/ChoiceHeaderText")?.GetComponent<TextMeshProUGUI>();
+                if (_choiceContextTxt == null) _choiceContextTxt = t.Find("ChoiceContainer/ChoiceContextText")?.GetComponent<TextMeshProUGUI>();
+                if (_choiceOptATitle == null) _choiceOptATitle = t.Find("ChoiceContainer/ChoiceBroadcastBtn/ChoiceBroadcastTitle")?.GetComponent<TextMeshProUGUI>();
+                if (_choiceOptABody == null) _choiceOptABody = t.Find("ChoiceContainer/ChoiceBroadcastBtn/ChoiceBroadcastBody")?.GetComponent<TextMeshProUGUI>();
+                if (_choiceOptBTitle == null) _choiceOptBTitle = t.Find("ChoiceContainer/ChoiceSilentBtn/ChoiceSilentTitle")?.GetComponent<TextMeshProUGUI>();
+                if (_choiceOptBBody == null) _choiceOptBBody = t.Find("ChoiceContainer/ChoiceSilentBtn/ChoiceSilentBody")?.GetComponent<TextMeshProUGUI>();
+
+                if (_choiceHeaderTxt != null) _choiceHeaderTxt.text = dilemma.Header;
+                if (_choiceContextTxt != null) _choiceContextTxt.text = dilemma.ContextBody;
+                if (_choiceOptATitle != null) _choiceOptATitle.text = dilemma.OptionATitle;
+                if (_choiceOptABody != null) _choiceOptABody.text = dilemma.OptionABody;
+                if (_choiceOptBTitle != null) _choiceOptBTitle.text = dilemma.OptionBTitle;
+                if (_choiceOptBBody != null) _choiceOptBBody.text = dilemma.OptionBBody;
+            }
+
+            if (coreChoiceBroadcastButton != null)
+            {
+                coreChoiceBroadcastButton.onClick.RemoveAllListeners();
+                coreChoiceBroadcastButton.onClick.AddListener(() => onDecision?.Invoke(true));
+            }
+            if (coreChoiceSilentButton != null)
+            {
+                coreChoiceSilentButton.onClick.RemoveAllListeners();
+                coreChoiceSilentButton.onClick.AddListener(() => onDecision?.Invoke(false));
+            }
+
+            TransitionToState(GameState.Decision);
+        }
+
         public void PopulateEndedSummary(bool victory, int score, int highScore, int kills, int wave, bool isNewRecord)
         {
             var mission = StoryDirector.ActiveMissionIndex;
@@ -2278,15 +2613,33 @@ namespace UI
                 }
                 else if (hasNext)
                 {
-                    endedTitleText.text = $"ACT 0{mission} CLEARED // EXTRACTION AT COST";
-                    endedTitleText.color = Palette.C4Amber;
+                    var squadIntact = save.GetActChoice(mission) == 1;
+                    endedTitleText.text = squadIntact
+                        ? $"ACT 0{mission} CLEARED // EXTRACTION COMPLETE"
+                        : $"ACT 0{mission} CLEARED // EXTRACTION AT COST";
+                    endedTitleText.color = squadIntact ? Palette.HealthGreen : Palette.C4Amber;
                 }
                 else
                 {
-                    endedTitleText.text = save.LastEndingChoice == CampaignEndingKind.BroadcastBlackout
-                        ? "ENDING A // SCORCHED BLACKOUT BROADCAST"
-                        : "ENDING B // SILENT PROTOCOL SEALED";
-                    endedTitleText.color = save.LastEndingChoice == CampaignEndingKind.BroadcastBlackout ? Palette.HealthGreen : Palette.C4Amber;
+                    switch (save.LastEndingChoice)
+                    {
+                        case CampaignEndingKind.VanguardUnbroken:
+                            endedTitleText.text = "TRUE ENDING C // VANGUARD UNBROKEN";
+                            endedTitleText.color = Palette.M3HeliosCoreCyan;
+                            break;
+                        case CampaignEndingKind.GhostOfKarst4:
+                            endedTitleText.text = "DARK ENDING D // GHOST OF KARST-4";
+                            endedTitleText.color = Palette.EnemySecondary;
+                            break;
+                        case CampaignEndingKind.BroadcastBlackout:
+                            endedTitleText.text = "ENDING A // SCORCHED BLACKOUT BROADCAST";
+                            endedTitleText.color = Palette.HealthGreen;
+                            break;
+                        default:
+                            endedTitleText.text = "ENDING B // SILENT PROTOCOL SEALED";
+                            endedTitleText.color = Palette.C4Amber;
+                            break;
+                    }
                 }
             }
             if (endedAccentStripe != null)

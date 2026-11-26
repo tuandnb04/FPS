@@ -2,7 +2,9 @@ using System.Collections.Generic;
 using Audio;
 using Character;
 using Core;
+using Data;
 using Feel;
+using ModernWarfare;
 using UI;
 using UnityEngine;
 using UnityEngine.Pool;
@@ -72,17 +74,54 @@ namespace Combat
         [SerializeField] private Transform projectilePoolRoot;
 
         [Header("Ballistics")]
-        [SerializeField] private float baseFireInterval = 0.13f;
-        [SerializeField] private float projectileSpeed = 36f;
-        [SerializeField] private float baseDamage = 26f;
+        [SerializeField] private float baseFireInterval = 0.095f;
+        [SerializeField] private float projectileSpeed = 38f;
+        [SerializeField] private float baseDamage = 22f;
 
-        private ObjectPool<Projectile> _projectilePool;
-        private readonly List<Projectile> _allCreatedProjectiles = new();
-        private Material _boltMaterial;
         private float _fireCooldown;
-        private static readonly int[] MagazineCapacities = { 30, 8, 12, 4, 30, 25, 100, 6, 30, 6 };
-        private static readonly float[] ReloadDurations = { 1.15f, 1.35f, 1.25f, 1.55f, 1.20f, 0.95f, 2.20f, 1.85f, 1.10f, 1.50f };
-        private readonly int[] _ammoInMag = { 30, 8, 12, 4, 30, 25, 100, 6, 30, 6 };
+        private static readonly int[] MagazineCapacities = { 30, 8, 12, 4, 30, 30, 100, 6, 30, 6 };
+        private static readonly int[] MaxReserveCapacities = { 180, 40, 72, 8, 180, 210, 400, 24, 180, 24 };
+        private static readonly float[] ReloadDurations = { 1.15f, 1.35f, 1.25f, 1.55f, 1.20f, 0.92f, 2.15f, 1.80f, 1.10f, 1.45f };
+        private readonly int[] _ammoInMag = { 30, 8, 12, 4, 30, 30, 100, 6, 30, 6 };
+        private readonly int[] _reserveAmmo = { 180, 40, 72, 8, 180, 210, 400, 24, 180, 24 };
+
+        public int CurrentReserveAmmo
+        {
+            get
+            {
+                var wIdx = Mathf.Clamp((int)CurrentWeapon, 0, _reserveAmmo.Length - 1);
+                return _reserveAmmo[wIdx];
+            }
+        }
+
+        public int MaxReserveAmmo
+        {
+            get
+            {
+                var wIdx = Mathf.Clamp((int)CurrentWeapon, 0, MaxReserveCapacities.Length - 1);
+                return MaxReserveCapacities[wIdx];
+            }
+        }
+
+        public bool IsInfiniteReserve => ShootingRangeController.IsShootingRangeActive;
+
+        public void RefillAllReserves()
+        {
+            for (var i = 0; i < _reserveAmmo.Length; i++)
+            {
+                _reserveAmmo[i] = MaxReserveCapacities[i];
+            }
+        }
+
+        public void AddReserveAmmoPercent(float pct)
+        {
+            var clamped = Mathf.Clamp01(pct);
+            for (var i = 0; i < _reserveAmmo.Length; i++)
+            {
+                var add = Mathf.Max(1, Mathf.RoundToInt(MaxReserveCapacities[i] * clamped));
+                _reserveAmmo[i] = Mathf.Min(MaxReserveCapacities[i], _reserveAmmo[i] + add);
+            }
+        }
         private float _reloadTimer;
         private float _reloadDuration = 1.15f;
         private float _shotgunShellTimer;
@@ -99,6 +138,7 @@ namespace Combat
         [SerializeField] private Mesh shotgunShellMesh;
         [SerializeField] private Material shotgunShellMaterial;
         [SerializeField] private WeaponSlotConfig[] weaponConfigs = new WeaponSlotConfig[SaveManager.WeaponCount];
+        [SerializeField] private WeaponDefinitionSO[] weaponDefinitions = new WeaponDefinitionSO[SaveManager.WeaponCount];
         private readonly Vector3[] _baseMagLocalPos = new Vector3[SaveManager.WeaponCount];
         private readonly Quaternion[] _baseMagLocalRot = new Quaternion[SaveManager.WeaponCount];
         private bool _hasCachedMagPoses;
@@ -129,6 +169,20 @@ namespace Combat
         private Material _sightLineMat;
         private static readonly RaycastHit[] SightRayBuffer = new RaycastHit[8];
 
+        private readonly WeaponReadyState _readyState = new();
+        private readonly WeaponAdsState _adsState = new();
+        private readonly WeaponFiringState _firingState = new();
+        private readonly WeaponReloadingState _reloadingState = new();
+        private StateMachine<WeaponController> _weaponFsm;
+
+        private readonly List<WeaponAttachmentSO> _activeAttachments = new();
+        private IWeaponStats _cachedDecoratedStats;
+        private int _cachedStatsWeaponIdx = -1;
+
+        public string ActiveStateName => _weaponFsm != null ? _weaponFsm.CurrentStateName : "Ready";
+        public string ActiveAttachmentPresetName { get; private set; } = "STOCK";
+        public IReadOnlyList<WeaponAttachmentSO> ActiveAttachments => _activeAttachments;
+
         public WeaponType CurrentWeapon { get; private set; } = WeaponType.PulseRifle;
 
         public bool IsAimingDownSights { get; private set; }
@@ -149,6 +203,10 @@ namespace Combat
                 if (ActiveReloadStyle == ReloadStyle.ShellByShellShotgun && shotgunShellMesh != null)
                 {
                     return shotgunShellMesh;
+                }
+                if (DroppedMagazine.TryGetBakedVisualMesh(GetMagVisual(idx), out var visualMesh, out _) && visualMesh != null)
+                {
+                    return visualMesh;
                 }
                 if (weaponConfigs != null && idx < weaponConfigs.Length && weaponConfigs[idx]?.droppedMagMesh != null)
                 {
@@ -172,6 +230,10 @@ namespace Combat
                     return shotgunShellMaterial;
                 }
                 var magTf = GetMagVisual(idx);
+                if (DroppedMagazine.TryGetBakedVisualMesh(magTf, out _, out var visualMats) && visualMats is { Length: > 0 } && visualMats[0] != null)
+                {
+                    return visualMats[0];
+                }
                 if (magTf != null)
                 {
                     var mr = magTf.GetComponentInChildren<MeshRenderer>(true);
@@ -243,6 +305,10 @@ namespace Combat
         {
             get
             {
+                if (_activeAttachments.Count > 0)
+                {
+                    return GetActiveWeaponStats().MoveSpeedMultiplier;
+                }
                 var idx = Mathf.Clamp((int)CurrentWeapon, 0, SaveManager.WeaponCount - 1);
                 if (weaponConfigs != null && idx < weaponConfigs.Length && weaponConfigs[idx] != null && weaponConfigs[idx].moveSpeedMultiplier > 0.1f)
                 {
@@ -250,9 +316,10 @@ namespace Combat
                 }
                 return CurrentWeapon switch
                 {
-                    WeaponType.VectorSmg => 1.12f,
+                    WeaponType.ScatterShotgun => 1.02f,
+                    WeaponType.VectorSmg => 1.14f,
                     WeaponType.HellfireLauncher => 0.94f,
-                    WeaponType.M249Saw => 0.90f,
+                    WeaponType.M249Saw => 0.91f,
                     WeaponType.M32Launcher => 0.95f,
                     WeaponType.Xm25Airburst => 0.96f,
                     _ => 1.0f
@@ -318,62 +385,63 @@ namespace Combat
                     fireInterval = w switch
                     {
                         WeaponType.ScatterShotgun => 0.48f,
-                        WeaponType.PlasmaRailgun => 0.52f,
+                        WeaponType.PlasmaRailgun => 0.44f,
                         WeaponType.HellfireLauncher => 0.68f,
-                        WeaponType.An94Abakan => 0.133f,
+                        WeaponType.An94Abakan => 0.130f,
                         WeaponType.VectorSmg => 0.050f,
                         WeaponType.M249Saw => 0.082f,
                         WeaponType.M32Launcher => 0.46f,
                         WeaponType.M16A4Burst => 0.24f,
                         WeaponType.Xm25Airburst => 0.42f,
-                        _ => 0.078f
+                        _ => 0.095f
                     },
                     damage = w switch
                     {
-                        WeaponType.ScatterShotgun => 19f,
-                        WeaponType.PlasmaRailgun => 84f,
-                        WeaponType.HellfireLauncher => 70f,
-                        WeaponType.An94Abakan => 23f,
-                        WeaponType.VectorSmg => 16f,
-                        WeaponType.M249Saw => 24f,
-                        WeaponType.M32Launcher => 62f,
-                        WeaponType.M16A4Burst => 30f,
-                        WeaponType.Xm25Airburst => 58f,
+                        WeaponType.ScatterShotgun => 21f,
+                        WeaponType.PlasmaRailgun => 102f,
+                        WeaponType.HellfireLauncher => 155f,
+                        WeaponType.An94Abakan => 24f,
+                        WeaponType.VectorSmg => 18f,
+                        WeaponType.M249Saw => 27f,
+                        WeaponType.M32Launcher => 108f,
+                        WeaponType.M16A4Burst => 34f,
+                        WeaponType.Xm25Airburst => 94f,
                         _ => baseDamage
                     },
                     projectilesPerShot = w == WeaponType.ScatterShotgun ? 8 : 1,
                     projectileSpeed = w switch
                     {
-                        WeaponType.ScatterShotgun => 34f,
-                        WeaponType.PlasmaRailgun => 62f,
-                        WeaponType.HellfireLauncher => 18f,
+                        WeaponType.ScatterShotgun => 35f,
+                        WeaponType.PlasmaRailgun => 64f,
+                        WeaponType.HellfireLauncher => 19f,
                         WeaponType.An94Abakan => 46f,
-                        WeaponType.VectorSmg => 35f,
-                        WeaponType.M249Saw => 40f,
-                        WeaponType.M32Launcher => 22f,
-                        WeaponType.M16A4Burst => 52f,
-                        WeaponType.Xm25Airburst => 32f,
+                        WeaponType.VectorSmg => 36f,
+                        WeaponType.M249Saw => 42f,
+                        WeaponType.M32Launcher => 23f,
+                        WeaponType.M16A4Burst => 54f,
+                        WeaponType.Xm25Airburst => 34f,
                         _ => projectileSpeed
                     },
                     baseSpreadDeg = w switch
                     {
-                        WeaponType.PlasmaRailgun => 0.25f,
-                        WeaponType.Xm25Airburst => 0.35f,
-                        WeaponType.M16A4Burst => 0.45f,
-                        WeaponType.HellfireLauncher => 0.70f,
-                        WeaponType.M32Launcher => 0.85f,
-                        WeaponType.An94Abakan => 1.05f,
-                        WeaponType.PulseRifle => 1.45f,
-                        WeaponType.ScatterShotgun => 1.80f,
-                        WeaponType.VectorSmg => 2.15f,
-                        WeaponType.M249Saw => 2.55f,
-                        _ => 1.45f
+                        WeaponType.PlasmaRailgun => 0.20f,
+                        WeaponType.Xm25Airburst => 0.30f,
+                        WeaponType.M16A4Burst => 0.40f,
+                        WeaponType.HellfireLauncher => 0.65f,
+                        WeaponType.M32Launcher => 0.80f,
+                        WeaponType.An94Abakan => 0.90f,
+                        WeaponType.PulseRifle => 1.35f,
+                        WeaponType.ScatterShotgun => 1.75f,
+                        WeaponType.VectorSmg => 2.10f,
+                        WeaponType.M249Saw => 2.40f,
+                        _ => 1.35f
                     },
                     moveSpeedMultiplier = w switch
                     {
-                        WeaponType.VectorSmg => 1.12f,
+                        WeaponType.ScatterShotgun => 1.02f,
+                        WeaponType.VectorSmg => 1.14f,
                         WeaponType.HellfireLauncher => 0.94f,
-                        WeaponType.M249Saw => 0.90f,
+                        WeaponType.M249Saw => 0.91f,
                         WeaponType.M32Launcher => 0.95f,
                         WeaponType.Xm25Airburst => 0.96f,
                         _ => 1.0f
@@ -413,11 +481,85 @@ namespace Combat
             _hasCachedMagPoses = true;
         }
 
+        public void BindWeaponDefinitions(WeaponDefinitionSO[] definitions)
+        {
+            if (definitions == null) return;
+            weaponDefinitions = definitions;
+            EnsureDefaultWeaponConfigs();
+            for (var i = 0; i < SaveManager.WeaponCount && i < weaponDefinitions.Length; i++)
+            {
+                var def = weaponDefinitions[i];
+                var cfg = weaponConfigs[i];
+                if (def == null || cfg == null) continue;
+                cfg.weaponName = def.displayName;
+                cfg.reloadStyle = def.reloadStyle;
+                cfg.magazineCapacity = def.magazineCapacity;
+                cfg.reloadDuration = def.reloadDuration;
+                cfg.fireInterval = def.fireInterval;
+                cfg.damage = def.damage;
+                cfg.projectilesPerShot = def.projectilesPerShot;
+                cfg.projectileSpeed = def.projectileSpeed;
+                cfg.baseSpreadDeg = def.baseSpreadDeg;
+                cfg.moveSpeedMultiplier = def.moveSpeedMultiplier;
+            }
+            _cachedStatsWeaponIdx = -1;
+            _cachedDecoratedStats = null;
+        }
+
+        public IWeaponStats GetActiveWeaponStats()
+        {
+            var wIdx = Mathf.Clamp((int)CurrentWeapon, 0, SaveManager.WeaponCount - 1);
+            if (_cachedDecoratedStats != null && _cachedStatsWeaponIdx == wIdx)
+            {
+                return _cachedDecoratedStats;
+            }
+
+            var cfg = GetWeaponConfig(wIdx);
+            IWeaponStats baseStats;
+            if (weaponDefinitions != null && wIdx < weaponDefinitions.Length && weaponDefinitions[wIdx] != null)
+            {
+                baseStats = new BaseWeaponStats(weaponDefinitions[wIdx]);
+            }
+            else
+            {
+                baseStats = new BaseWeaponStats(cfg);
+            }
+
+            _cachedDecoratedStats = WeaponStatsDecoratorFactory.Wrap(baseStats, _activeAttachments);
+            _cachedStatsWeaponIdx = wIdx;
+            return _cachedDecoratedStats;
+        }
+
+        public void SetAttachmentPreset(string presetName, IReadOnlyList<WeaponAttachmentSO> attachments)
+        {
+            _activeAttachments.Clear();
+            if (attachments != null)
+            {
+                for (var i = 0; i < attachments.Count; i++)
+                {
+                    if (attachments[i] != null) _activeAttachments.Add(attachments[i]);
+                }
+            }
+            ActiveAttachmentPresetName = string.IsNullOrEmpty(presetName) ? "STOCK" : presetName;
+            _cachedStatsWeaponIdx = -1;
+            _cachedDecoratedStats = null;
+
+            var wIdx = Mathf.Clamp((int)CurrentWeapon, 0, SaveManager.WeaponCount - 1);
+            var effectiveCap = GetEffectiveMagCapacity(wIdx);
+            _ammoInMag[wIdx] = Mathf.Clamp(_ammoInMag[wIdx] > 0 ? effectiveCap : 0, 0, effectiveCap);
+            if (_ammoInMag[wIdx] == 0 && !IsReloading) _ammoInMag[wIdx] = effectiveCap;
+            UIManager.Instance?.UpdateAmmoHud(_ammoInMag[wIdx], effectiveCap, IsReloading, ReloadProgress);
+        }
+
         private int GetEffectiveMagCapacity(int wIdx)
         {
             var baseCap = (weaponConfigs != null && wIdx < weaponConfigs.Length && weaponConfigs[wIdx] != null && weaponConfigs[wIdx].magazineCapacity > 0)
                 ? weaponConfigs[wIdx].magazineCapacity
                 : MagazineCapacities[wIdx];
+            if (wIdx == (int)CurrentWeapon && _activeAttachments.Count > 0)
+            {
+                baseCap = GetActiveWeaponStats().MagazineCapacity;
+            }
             return Mathf.Max(1, Mathf.RoundToInt(baseCap * _magCapacityMult));
         }
 
@@ -495,31 +637,6 @@ namespace Combat
 
         private void Awake()
         {
-            if (projectilePoolRoot == null)
-            {
-                var rootGo = new GameObject("ProjectilePoolRoot");
-                projectilePoolRoot = rootGo.transform;
-            }
-
-            _boltMaterial = Palette.CreateLitMaterial("Mat_ProjectileBoltRuntime", Palette.Accent, 0.1f, 0.25f, true, 1.45f);
-            _boltMaterial.enableInstancing = true;
-            _projectilePool = new ObjectPool<Projectile>(
-                createFunc: CreateProjectileInstance,
-                actionOnGet: p => p.gameObject.SetActive(true),
-                actionOnRelease: p => p.gameObject.SetActive(false),
-                actionOnDestroy: p =>
-                {
-                    if (p != null) Destroy(p.gameObject);
-                },
-                collectionCheck: false,
-                defaultCapacity: 32,
-                maxSize: 120
-            );
-
-            var prewarm = new Projectile[18];
-            for (var i = 0; i < prewarm.Length; i++) prewarm[i] = _projectilePool.Get();
-            for (var i = 0; i < prewarm.Length; i++) _projectilePool.Release(prewarm[i]);
-
             var sightGo = new GameObject("TacticalLaserSight");
             sightGo.transform.SetParent(transform, false);
             _tacticalSightLine = sightGo.AddComponent<LineRenderer>();
@@ -539,11 +656,23 @@ namespace Combat
             EnsureDefaultWeaponConfigs();
             CacheMagBaseTransforms();
             UpdateActiveWeaponMagVisual();
+            _weaponFsm = new StateMachine<WeaponController>(this);
+            _weaponFsm.ChangeState(_readyState);
+        }
+
+        private void OnDestroy()
+        {
+            if (_sightLineMat != null)
+            {
+                Destroy(_sightLineMat);
+                _sightLineMat = null;
+            }
         }
 
         public void SetAimDownSights(bool aiming)
         {
             IsAimingDownSights = aiming;
+            SyncWeaponStateMachine(0f);
         }
 
         public void SetAimInput(Vector3 flatAimDirection, Vector3? exactAimWorldPoint = null)
@@ -555,6 +684,15 @@ namespace Combat
                 characterMotion?.AlignWeaponBarrelWithBodyYaw();
             }
             _lastExactAimWorldPoint = exactAimWorldPoint;
+        }
+
+        public WeaponDefinitionSO GetWeaponDefinition(int weaponIndex)
+        {
+            if (weaponDefinitions != null && weaponIndex >= 0 && weaponIndex < weaponDefinitions.Length)
+            {
+                return weaponDefinitions[weaponIndex];
+            }
+            return null;
         }
 
         public float GetEffectiveSpreadDeg(WeaponType type)
@@ -569,44 +707,23 @@ namespace Combat
                 ? weaponConfigs[idx].baseSpreadDeg
                 : type switch
                 {
-                    WeaponType.PlasmaRailgun => 0.25f,
-                    WeaponType.Xm25Airburst => 0.35f,
-                    WeaponType.M16A4Burst => 0.45f,
-                    WeaponType.HellfireLauncher => 0.70f,
-                    WeaponType.M32Launcher => 0.85f,
-                    WeaponType.An94Abakan => 1.05f,
-                    WeaponType.PulseRifle => 1.45f,
-                    WeaponType.ScatterShotgun => 1.80f,
-                    WeaponType.VectorSmg => 2.15f,
-                    WeaponType.M249Saw => 2.55f,
-                    _ => 1.45f
+                    WeaponType.PlasmaRailgun => 0.20f,
+                    WeaponType.Xm25Airburst => 0.30f,
+                    WeaponType.M16A4Burst => 0.40f,
+                    WeaponType.HellfireLauncher => 0.65f,
+                    WeaponType.M32Launcher => 0.80f,
+                    WeaponType.An94Abakan => 0.90f,
+                    WeaponType.PulseRifle => 1.35f,
+                    WeaponType.ScatterShotgun => 1.75f,
+                    WeaponType.VectorSmg => 2.10f,
+                    WeaponType.M249Saw => 2.40f,
+                    _ => 1.35f
                 };
+            if (type == CurrentWeapon && _activeAttachments.Count > 0)
+            {
+                baseSpread = GetActiveWeaponStats().BaseSpreadDeg;
+            }
             return baseSpread + CurrentSpreadBloom;
-        }
-
-        private Projectile CreateProjectileInstance()
-        {
-            var go = new GameObject("Projectile_Bolt");
-            go.transform.SetParent(projectilePoolRoot, false);
-            try { go.tag = "Projectile"; } catch (UnityException) { }
-            var projLayer = LayerMask.NameToLayer("Projectile");
-            if (projLayer >= 0) go.layer = projLayer;
-
-            var meshGo = new GameObject("BoltVisual");
-            meshGo.transform.SetParent(go.transform, false);
-            if (projLayer >= 0) meshGo.layer = projLayer;
-            meshGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            meshGo.transform.localScale = new Vector3(0.06f, 0.28f, 0.06f);
-            meshGo.AddComponent<MeshFilter>().sharedMesh = Projectile.GetOrCreateSharedBulletMesh();
-            var mr = meshGo.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = _boltMaterial;
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            mr.receiveShadows = false;
-
-            var proj = go.AddComponent<Projectile>();
-            go.SetActive(false);
-            _allCreatedProjectiles.Add(proj);
-            return proj;
         }
 
         private void Update()
@@ -666,7 +783,21 @@ namespace Combat
 
                 if (_reloadTimer <= 0f)
                 {
-                    _ammoInMag[wIdx] = effectiveCap;
+                    if (IsInfiniteReserve)
+                    {
+                        _ammoInMag[wIdx] = effectiveCap;
+                    }
+                    else
+                    {
+                        var needed = Mathf.Max(0, effectiveCap - _ammoInMag[wIdx]);
+                        var take = Mathf.Min(needed, _reserveAmmo[wIdx]);
+                        _reserveAmmo[wIdx] -= take;
+                        _ammoInMag[wIdx] += take;
+                        if (_reserveAmmo[wIdx] <= MaxReserveCapacities[wIdx] * 0.25f)
+                        {
+                            ModernWarfareDirector.Instance?.NotifyPlayerLowAmmo();
+                        }
+                    }
                     _shotgunPumpPhase = false;
                     _shotgunShellTimer = 0f;
                     UIManager.Instance?.UpdateAmmoHud(_ammoInMag[wIdx], effectiveCap, false, 1f);
@@ -678,6 +809,7 @@ namespace Combat
             }
 
             UpdateActiveWeaponMagVisual();
+            SyncWeaponStateMachine(dt);
 
             if (QueuedFollowupShots <= 0 || !(dt > 0f)) return;
             _queuedFollowupTimer -= dt;
@@ -687,6 +819,18 @@ namespace Combat
                 _queuedFollowupTimer += _queuedFollowupInterval;
                 FireAn94FollowupRound();
             }
+        }
+
+        private void SyncWeaponStateMachine(float dt)
+        {
+            if (_weaponFsm == null) return;
+            IState<WeaponController> target = IsReloading
+                ? _reloadingState
+                : (_fireCooldown > 0.01f || QueuedFollowupShots > 0
+                    ? _firingState
+                    : (IsAimingDownSights ? _adsState : _readyState));
+            _weaponFsm.ChangeState(target);
+            if (dt > 0f) _weaponFsm.Tick(dt);
         }
 
         public void EquipWeapon(WeaponType weapon)
@@ -700,9 +844,12 @@ namespace Combat
             _shotgunPumpPhase = false;
             CurrentSpreadBloom = 0f;
             _an94HyperburstReady = true;
+            _cachedStatsWeaponIdx = -1;
+            _cachedDecoratedStats = null;
             RefreshWeaponVisuals();
             UpdateActiveWeaponMagVisual();
             UIManager.Instance?.UpdateAmmoHud(CurrentMagAmmo, CurrentMagCapacity, false, 1f);
+            SyncWeaponStateMachine(0f);
         }
 
         public bool StartReload(bool quiet = false)
@@ -711,6 +858,12 @@ namespace Combat
             var effectiveCap = GetEffectiveMagCapacity(wIdx);
             if (_reloadTimer > 0f || _ammoInMag[wIdx] >= effectiveCap)
             {
+                return false;
+            }
+            if (!IsInfiniteReserve && _reserveAmmo[wIdx] <= 0)
+            {
+                FeelManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 1.4f, "OUT OF AMMO — FIND CRATE", Palette.EnemySecondary);
+                ModernWarfareDirector.Instance?.NotifyPlayerLowAmmo();
                 return false;
             }
             QueuedFollowupShots = 0;
@@ -734,6 +887,10 @@ namespace Combat
                 _shotgunPumpPhase = false;
                 var cfg = (weaponConfigs != null && wIdx < weaponConfigs.Length) ? weaponConfigs[wIdx] : null;
                 var baseDur = (cfg != null && cfg.reloadDuration > 0.1f) ? cfg.reloadDuration : ReloadDurations[wIdx];
+                if (_activeAttachments.Count > 0)
+                {
+                    baseDur = GetActiveWeaponStats().ReloadDuration;
+                }
                 _reloadDuration = Mathf.Max(0.35f, baseDur * _reloadTimeMult);
                 _reloadTimer = _reloadDuration;
                 if (!quiet)
@@ -771,6 +928,7 @@ namespace Combat
 
             UpdateActiveWeaponMagVisual();
             UIManager.Instance?.UpdateAmmoHud(_ammoInMag[wIdx], effectiveCap, true, 0f);
+            SyncWeaponStateMachine(0f);
             return true;
         }
 
@@ -965,13 +1123,13 @@ namespace Combat
             var range = CurrentWeapon == WeaponType.PlasmaRailgun ? 24f : 12.5f;
             var endPoint = origin + aimFwd * range;
 
-            var hitCount = Physics.RaycastNonAlloc(origin, aimFwd, SightRayBuffer, range, ~0, QueryTriggerInteraction.Ignore);
+            var hitCount = Physics.RaycastNonAlloc(origin, aimFwd, SightRayBuffer, range, Projectile.GetCombatHitLayerMask(), QueryTriggerInteraction.Ignore);
             var bestDist = range;
             for (var i = 0; i < hitCount; i++)
             {
                 var h = SightRayBuffer[i];
                 if (h.collider == null || h.collider.CompareTag("Player")) continue;
-                if (h.collider.GetComponentInParent<SquadMemberController>() != null) continue;
+                if (Combat.Projectile.ResolveColliderTarget(h.collider).Kind == Combat.Projectile.TargetKind.SquadAlly) continue;
                 if (h.distance < bestDist)
                 {
                     bestDist = h.distance;
@@ -991,8 +1149,23 @@ namespace Combat
 
         private Vector3 ApplySpreadToDirection(Vector3 dir, WeaponType type)
         {
-            // Keep projectile trajectories strictly coaxial along the weapon barrel forward vector.
-            return dir;
+            if (IsAimingDownSights || CurrentSpreadBloom <= 0.01f)
+            {
+                characterMotion?.SetWeaponSpreadYaw(0f);
+                return dir;
+            }
+
+            var spreadDeg = GetEffectiveSpreadDeg(type);
+            if (spreadDeg <= 0.01f)
+            {
+                characterMotion?.SetWeaponSpreadYaw(0f);
+                return dir;
+            }
+
+            var spreadYaw = UnityEngine.Random.Range(-spreadDeg * 0.5f, spreadDeg * 0.5f);
+            characterMotion?.SetWeaponSpreadYaw(spreadYaw);
+            SyncMuzzlePointToActiveTip();
+            return Quaternion.Euler(0f, spreadYaw, 0f) * dir;
         }
 
         public bool TryFire(bool triggerHeld, Vector3 flatAimDirection, Vector3? exactAimWorldPoint = null)
@@ -1051,9 +1224,10 @@ namespace Combat
 
             var dmgScale = _permanentDamageMult;
             var activeCfg = GetWeaponConfig(wIdx);
-            float CfgInterval(float fallback) => activeCfg != null && activeCfg.fireInterval > 0.01f ? activeCfg.fireInterval : fallback;
-            float CfgDmg(float fallback) => activeCfg != null && activeCfg.damage > 0.1f ? activeCfg.damage : fallback;
-            float CfgSpd(float fallback) => activeCfg != null && activeCfg.projectileSpeed > 1f ? activeCfg.projectileSpeed : fallback;
+            var decoratedStats = _activeAttachments.Count > 0 ? GetActiveWeaponStats() : null;
+            float CfgInterval(float fallback) => decoratedStats != null ? decoratedStats.FireInterval : (activeCfg != null && activeCfg.fireInterval > 0.01f ? activeCfg.fireInterval : fallback);
+            float CfgDmg(float fallback) => decoratedStats != null ? decoratedStats.Damage : (activeCfg != null && activeCfg.damage > 0.1f ? activeCfg.damage : fallback);
+            float CfgSpd(float fallback) => decoratedStats != null ? decoratedStats.ProjectileSpeed : (activeCfg != null && activeCfg.projectileSpeed > 1f ? activeCfg.projectileSpeed : fallback);
             int CfgPellets(int fallback) => activeCfg != null && activeCfg.projectilesPerShot > 0 ? activeCfg.projectilesPerShot : fallback;
 
             switch (CurrentWeapon)
@@ -1062,9 +1236,9 @@ namespace Combat
                 {
                     _fireCooldown = CfgInterval(0.48f);
                     var pellets = CfgPellets(8);
-                    var totalArc = IsAimingDownSights ? 3.5f : 7.5f;
-                    var pelletDmg = CfgDmg(19f) * dmgScale;
-                    var spd = CfgSpd(34f);
+                    var totalArc = IsAimingDownSights ? 3.2f : 7.2f;
+                    var pelletDmg = CfgDmg(21f) * dmgScale;
+                    var spd = CfgSpd(35f);
                     for (var i = 0; i < pellets; i++)
                     {
                         var yaw = 0f;
@@ -1075,7 +1249,7 @@ namespace Combat
                             yaw = sign * ((float)pairIdx / (pellets * 0.5f)) * (totalArc * 0.5f);
                         }
                         var rot = Quaternion.LookRotation(Quaternion.Euler(0f, yaw, 0f) * dir, Vector3.up);
-                        SpawnBolt(spawnPos, rot, spd, pelletDmg, 0.62f, 0, 0f, Palette.Accent, new Vector3(0.024f, 0.28f, 0.024f), false);
+                        SpawnBolt(spawnPos, rot, spd, pelletDmg, 0.54f, 0, 0f, Palette.Accent, new Vector3(0.024f, 0.28f, 0.024f), false);
                     }
                     CurrentSpreadBloom = Mathf.Min(6.5f, CurrentSpreadBloom + 0.9f);
                     GetActiveEjectionPort(out var portPos, out var ejectRight);
@@ -1089,10 +1263,10 @@ namespace Combat
                 }
                 case WeaponType.PlasmaRailgun:
                 {
-                    _fireCooldown = CfgInterval(0.52f);
-                    var slugDmg = CfgDmg(84f) * dmgScale;
+                    _fireCooldown = CfgInterval(0.44f);
+                    var slugDmg = CfgDmg(102f) * dmgScale;
                     var shotDir = ApplySpreadToDirection(dir, WeaponType.PlasmaRailgun);
-                    SpawnBolt(spawnPos, Quaternion.LookRotation(shotDir, Vector3.up), CfgSpd(62f), slugDmg, 1.15f, 3, 0f, Palette.RailgunCyan, new Vector3(0.036f, 0.88f, 0.036f), IsAimingDownSights);
+                    SpawnBolt(spawnPos, Quaternion.LookRotation(shotDir, Vector3.up), CfgSpd(64f), slugDmg, 1.20f, 3, 0f, Palette.RailgunCyan, new Vector3(0.036f, 0.88f, 0.036f), IsAimingDownSights);
                     CurrentSpreadBloom = Mathf.Min(6.5f, CurrentSpreadBloom + 0.55f);
                     GetActiveEjectionPort(out var portPos, out var ejectRight);
                     DroppedMagazine.SpawnShellCasing(portPos, ejectRight);
@@ -1106,11 +1280,11 @@ namespace Combat
                 case WeaponType.HellfireLauncher:
                 {
                     _fireCooldown = CfgInterval(0.68f);
-                    var rocketDmg = CfgDmg(70f) * dmgScale;
+                    var rocketDmg = CfgDmg(155f) * dmgScale;
                     var shotDir = ApplySpreadToDirection(dir, WeaponType.HellfireLauncher);
                     var rot = Quaternion.LookRotation(shotDir, Vector3.up);
-                    // PG-7VL 2-stage rocket: launches at 18 m/s with rear venturi backblast, accelerating in flight up to 44 m/s
-                    SpawnBolt(spawnPos, rot, CfgSpd(18f), rocketDmg, 1.7f, 0, 2.95f * _blastScaleMult, Palette.RocketOrange, new Vector3(0.095f, 0.34f, 0.095f), false, 0f, true, acceleration: 32f, maxSpeed: 44f);
+                    // PG-7VL 2-stage rocket: launches at 19 m/s with rear venturi backblast, accelerating in flight up to 46 m/s
+                    SpawnBolt(spawnPos, rot, CfgSpd(19f), rocketDmg, 1.7f, 0, 3.50f * _blastScaleMult, Palette.RocketOrange, new Vector3(0.095f, 0.34f, 0.095f), false, 0f, true, acceleration: 34f, maxSpeed: 46f);
                     CurrentSpreadBloom = Mathf.Min(6.5f, CurrentSpreadBloom + 0.65f);
                     VFXManager.Instance?.Play(VfxKind.MuzzleFlash, spawnPos, Palette.RocketOrange);
                     VFXManager.Instance?.Play(VfxKind.RocketSmoke, spawnPos - shotDir * 0.90f, new Color(0.75f, 0.75f, 0.78f, 0.85f));
@@ -1125,7 +1299,7 @@ namespace Combat
                     if (_an94HyperburstReady)
                     {
                         _an94HyperburstReady = false;
-                        var burstRoundDmg = (CfgDmg(23f) + 5f) * dmgScale;
+                        var burstRoundDmg = (CfgDmg(24f) + 8f) * dmgScale;
                         var shotDir = ApplySpreadToDirection(dir, WeaponType.An94Abakan);
                         var burstSpeed = CfgSpd(46f);
                         // Lock Round 1 vector so Round 2 leaves the reciprocating barrel 0.033s later on the exact same trajectory (before shoulder recoil acts)
@@ -1135,10 +1309,18 @@ namespace Combat
                         GetActiveEjectionPort(out var portPos, out var ejectRight);
                         DroppedMagazine.SpawnShellCasing(portPos, ejectRight);
 
-                        QueuedFollowupShots = 1;
-                        _queuedFollowupInterval = 0.033f;
-                        _queuedFollowupTimer = _queuedFollowupInterval;
-                        _queuedFollowupDamage = burstRoundDmg;
+                        var followups = Mathf.Min(1, _ammoInMag[wIdx]);
+                        if (followups > 0)
+                        {
+                            QueuedFollowupShots = followups;
+                            _queuedFollowupInterval = 0.033f;
+                            _queuedFollowupTimer = _queuedFollowupInterval;
+                            _queuedFollowupDamage = burstRoundDmg;
+                        }
+                        else if (_ammoInMag[wIdx] <= 0)
+                        {
+                            StartReload(quiet: false);
+                        }
                         _fireCooldown = CfgInterval(0.133f);
 
                         VFXManager.Instance?.Play(VfxKind.MuzzleFlash, spawnPos, Palette.RailgunCyan);
@@ -1148,8 +1330,8 @@ namespace Combat
                     }
                     else
                     {
-                        var autoDmg = CfgDmg(23f) * dmgScale;
-                        _fireCooldown = 0.100f;
+                        var autoDmg = CfgDmg(24f) * dmgScale;
+                        _fireCooldown = 0.096f;
                         var shotDir = ApplySpreadToDirection(dir, WeaponType.An94Abakan);
                         SpawnBolt(spawnPos, Quaternion.LookRotation(shotDir, Vector3.up), CfgSpd(42f), autoDmg, 1.35f, 0, 0f, Palette.Accent, new Vector3(0.028f, 0.48f, 0.028f), false);
                         CurrentSpreadBloom = Mathf.Min(6.5f, CurrentSpreadBloom + 0.72f);
@@ -1166,10 +1348,10 @@ namespace Combat
                 case WeaponType.VectorSmg:
                 {
                     _fireCooldown = CfgInterval(0.050f);
-                    var smgDmg = CfgDmg(16f) * dmgScale;
+                    var smgDmg = CfgDmg(18f) * dmgScale;
                     var shotDir = ApplySpreadToDirection(dir, WeaponType.VectorSmg);
                     var rot = Quaternion.LookRotation(shotDir, Vector3.up);
-                    SpawnBolt(spawnPos, rot, CfgSpd(35f), smgDmg, 0.95f, 0, 0f, Palette.Accent, new Vector3(0.024f, 0.34f, 0.024f), false);
+                    SpawnBolt(spawnPos, rot, CfgSpd(36f), smgDmg, 0.78f, 0, 0f, Palette.Accent, new Vector3(0.024f, 0.34f, 0.024f), false);
                     CurrentSpreadBloom = Mathf.Min(6.5f, CurrentSpreadBloom + 0.52f);
                     GetActiveEjectionPort(out var portPos, out var ejectRight);
                     DroppedMagazine.SpawnShellCasing(portPos, ejectRight);
@@ -1186,14 +1368,14 @@ namespace Combat
                     _fireCooldown = CfgInterval(0.082f);
                     _m249BeltCounter++;
                     var isTracer = (_m249BeltCounter % 5) == 0;
-                    var sawDmg = CfgDmg(24f) * dmgScale * (isTracer ? 1.35f : 1.0f);
+                    var sawDmg = CfgDmg(27f) * dmgScale * (isTracer ? 1.40f : 1.0f);
                     var shotDir = ApplySpreadToDirection(dir, WeaponType.M249Saw);
                     var rot = Quaternion.LookRotation(shotDir, Vector3.up);
                     var tint = isTracer ? Palette.RocketOrange : Palette.Accent;
                     var visScale = isTracer ? new Vector3(0.042f, 0.62f, 0.042f) : new Vector3(0.032f, 0.46f, 0.032f);
-                    SpawnBolt(spawnPos, rot, CfgSpd(40f), sawDmg, 1.45f, 1, 0f, tint, visScale, isTracer);
+                    SpawnBolt(spawnPos, rot, CfgSpd(42f), sawDmg, 1.45f, 1, 0f, tint, visScale, isTracer);
                     // Open-belt sustained bipod LMG stabilization: reverse bloom tightens as you walk fire on target
-                    CurrentSpreadBloom = Mathf.Max(0.15f, CurrentSpreadBloom - 0.35f);
+                    CurrentSpreadBloom = Mathf.Max(0.15f, CurrentSpreadBloom - 0.38f);
                     GetActiveEjectionPort(out var portPos, out var ejectRight);
                     DroppedMagazine.SpawnShellCasing(portPos, ejectRight);
                     VFXManager.Instance?.Play(VfxKind.MuzzleFlash, spawnPos, tint);
@@ -1206,10 +1388,10 @@ namespace Combat
                 case WeaponType.M32Launcher:
                 {
                     _fireCooldown = CfgInterval(0.46f);
-                    var shellDmg = CfgDmg(62f) * dmgScale;
+                    var shellDmg = CfgDmg(108f) * dmgScale;
                     var shotDir = ApplySpreadToDirection(dir, WeaponType.M32Launcher);
                     var rot = Quaternion.LookRotation(shotDir, Vector3.up);
-                    SpawnBolt(spawnPos, rot, CfgSpd(22f), shellDmg, 1.15f, 0, 3.35f * _blastScaleMult, Palette.C4Amber, new Vector3(0.09f, 0.24f, 0.09f), false, 8.8f, true);
+                    SpawnBolt(spawnPos, rot, CfgSpd(23f), shellDmg, 1.15f, 0, 3.65f * _blastScaleMult, Palette.C4Amber, new Vector3(0.09f, 0.24f, 0.09f), false, 8.5f, true);
                     CurrentSpreadBloom = Mathf.Min(6.5f, CurrentSpreadBloom + 0.75f);
                     VFXManager.Instance?.Play(VfxKind.MuzzleFlash, spawnPos, Palette.C4Amber);
                     FeelManager.Instance?.TriggerCameraShake(0.18f);
@@ -1227,9 +1409,17 @@ namespace Combat
                     _queuedFollowupWeapon = WeaponType.M16A4Burst;
                     _queuedFollowupDirection = shotDir;
                     _queuedFollowupDamage = burstDmg;
-                    QueuedFollowupShots = 2;
-                    _queuedFollowupInterval = 0.044f;
-                    _queuedFollowupTimer = _queuedFollowupInterval;
+                    var m16Followups = Mathf.Min(2, _ammoInMag[wIdx]);
+                    if (m16Followups > 0)
+                    {
+                        QueuedFollowupShots = m16Followups;
+                        _queuedFollowupInterval = 0.044f;
+                        _queuedFollowupTimer = _queuedFollowupInterval;
+                    }
+                    else if (_ammoInMag[wIdx] <= 0)
+                    {
+                        StartReload(quiet: false);
+                    }
 
                     SpawnBolt(spawnPos, Quaternion.LookRotation(shotDir, Vector3.up), CfgSpd(52f), burstDmg, 1.50f, 0, 0f, Palette.Accent, new Vector3(0.028f, 0.54f, 0.028f), false);
                     CurrentSpreadBloom = Mathf.Min(6.5f, CurrentSpreadBloom + 0.35f);
@@ -1245,15 +1435,15 @@ namespace Combat
                 case WeaponType.Xm25Airburst:
                 {
                     _fireCooldown = CfgInterval(0.42f);
-                    var smartDmg = CfgDmg(58f) * dmgScale;
+                    var smartDmg = CfgDmg(94f) * dmgScale;
                     var shotDir = ApplySpreadToDirection(dir, WeaponType.Xm25Airburst);
                     var rot = Quaternion.LookRotation(shotDir, Vector3.up);
                     SpawnBolt(
-                        spawnPos, rot, CfgSpd(32f), smartDmg, 1.65f, 0, 2.85f * _blastScaleMult,
+                        spawnPos, rot, CfgSpd(34f), smartDmg, 1.65f, 0, 3.15f * _blastScaleMult,
                         Palette.RailgunCyan, new Vector3(0.068f, 0.30f, 0.068f), true,
                         gravityArc: 0f, hasSmokeTrail: true,
                         acceleration: 0f, maxSpeed: 0f,
-                        ricochetCount: 1, proximityAirburstRadius: 2.15f);
+                        ricochetCount: 1, proximityAirburstRadius: 2.35f);
                     CurrentSpreadBloom = Mathf.Min(6.5f, CurrentSpreadBloom + 0.45f);
                     GetActiveEjectionPort(out var portPos, out var ejectRight);
                     DroppedMagazine.SpawnShellCasing(portPos, ejectRight);
@@ -1292,12 +1482,13 @@ namespace Combat
                 UpdateActiveWeaponMagVisual();
             }
 
+            SyncWeaponStateMachine(0f);
             return true;
         }
 
         private void FireAn94FollowupRound()
         {
-            var wIdx = Mathf.Clamp((int)CurrentWeapon, 0, MagazineCapacities.Length - 1);
+            var wIdx = Mathf.Clamp((int)_queuedFollowupWeapon, 0, MagazineCapacities.Length - 1);
             if (_ammoInMag[wIdx] <= 0)
             {
                 QueuedFollowupShots = 0;
@@ -1371,18 +1562,16 @@ namespace Combat
             var fwd = rot * Vector3.forward;
             fwd.y = 0f;
             if (fwd.sqrMagnitude > 0.0001f) LastFiredDirection = fwd.normalized;
-            var p = _projectilePool.Get();
-            p.Initialize(_projectilePool, pos, rot, spd, dmg, lifetime, pierce, aoe, false, tint, scale, crit, gravityArc, hasSmokeTrail, acceleration, maxSpeed, ricochetCount, proximityAirburstRadius);
+            ModernWarfareDirector.Instance?.NotifyPlayerFired(pos);
+            Projectile.Spawn(pos, rot, spd, dmg, lifetime, pierce, aoe, false, tint, scale, crit, gravityArc, hasSmokeTrail, acceleration, maxSpeed, ricochetCount, proximityAirburstRadius);
         }
 
         public void SpawnEnemyProjectile(Vector3 pos, Vector3 flatDir, float spd, float dmg, Color tintColor, Vector3? visualScale = null, float lifetime = 2.8f)
         {
-            if (_projectilePool == null) return;
             var d = new Vector3(flatDir.x, 0f, flatDir.z);
             if (d.sqrMagnitude < 0.001f) d = Vector3.forward;
             var scale = visualScale ?? new Vector3(0.032f, 0.34f, 0.032f);
-            var p = _projectilePool.Get();
-            p.Initialize(_projectilePool, pos, Quaternion.LookRotation(d.normalized, Vector3.up), spd, dmg, lifetime, 0, 0f, true, tintColor, scale);
+            Projectile.Spawn(pos, Quaternion.LookRotation(d.normalized, Vector3.up), spd, dmg, lifetime, 0, 0f, true, tintColor, scale);
         }
 
         public void ReturnAllActive()
@@ -1404,16 +1593,10 @@ namespace Combat
             {
                 _ammoInMag[i] = GetEffectiveMagCapacity(i);
             }
+            RefillAllReserves();
             UpdateActiveWeaponMagVisual();
             DroppedMagazine.ReturnAllActive();
-            for (var i = 0; i < _allCreatedProjectiles.Count; i++)
-            {
-                var t = _allCreatedProjectiles[i];
-                if (t != null && t.gameObject.activeSelf)
-                {
-                    t.ForceReturnToPool();
-                }
-            }
+            Projectile.ClearAll();
             UIManager.Instance?.UpdateAmmoHud(CurrentMagAmmo, CurrentMagCapacity, false, 1f);
         }
     }

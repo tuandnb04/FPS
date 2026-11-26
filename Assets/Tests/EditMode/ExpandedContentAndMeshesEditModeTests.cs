@@ -220,10 +220,44 @@ namespace FPS.Tests.EditMode
                 Assert.IsNotNull(magPrefab, $"Missing editable magazine prefab at {prefabPath}");
                 Assert.IsTrue(magPrefab.CompareTag("Magazine"), $"Expected Magazine tag on {prefabPath}");
                 Assert.AreEqual(LayerMask.NameToLayer("WeaponProp"), magPrefab.layer, $"Expected WeaponProp layer on {prefabPath}");
-                var mf = magPrefab.GetComponent<MeshFilter>();
-                var mr = magPrefab.GetComponent<MeshRenderer>();
+                var modularRoot = magPrefab.transform.Find("ModularParts");
+                Assert.IsNotNull(modularRoot, $"Expected ModularParts child hierarchy inside {prefabPath}");
+                Assert.GreaterOrEqual(modularRoot.childCount, 2, $"Expected individual editable sub-parts inside {prefabPath}");
+                var mf = magPrefab.GetComponentInChildren<MeshFilter>();
+                var mr = magPrefab.GetComponentInChildren<MeshRenderer>();
                 Assert.IsNotNull(mf?.sharedMesh, $"Expected MeshFilter mesh on {prefabPath}");
                 Assert.IsNotNull(mr?.sharedMaterial, $"Expected MeshRenderer material on {prefabPath}");
+            }
+
+            string[] unifiedProBuilderCharsAndVehicles =
+            {
+                "Assets/Models/ProBuilder/PB_Char_Torso.asset",
+                "Assets/Models/ProBuilder/PB_Char_ChestRig.asset",
+                "Assets/Models/ProBuilder/PB_Char_Helmet.asset",
+                "Assets/Models/ProBuilder/PB_Char_Visor.asset",
+                "Assets/Models/ProBuilder/PB_Char_BoonieHat.asset",
+                "Assets/Models/ProBuilder/PB_Char_SkullMask.asset",
+                "Assets/Models/ProBuilder/PB_Char_Limb.asset",
+                "Assets/Models/ProBuilder/PB_Char_UpperArm.asset",
+                "Assets/Models/ProBuilder/PB_Char_Forearm.asset",
+                "Assets/Models/ProBuilder/PB_Enemy_ChaserTorso.asset",
+                "Assets/Models/ProBuilder/PB_Enemy_ChaserHead.asset",
+                "Assets/Models/ProBuilder/PB_Enemy_HeavyTorso.asset",
+                "Assets/Models/ProBuilder/PB_Enemy_HeavyCrown.asset",
+                "Assets/Models/ProBuilder/PB_Enemy_BossTorso.asset",
+                "Assets/Models/ProBuilder/PB_Enemy_BossTurret.asset",
+                "Assets/Models/ProBuilder/PB_Vehicle_HMMWV.asset",
+                "Assets/Models/ProBuilder/PB_Vehicle_Blackhawk.asset",
+                "Assets/Models/ProBuilder/PB_Vehicle_BlackhawkRotor.asset",
+                "Assets/Models/ProBuilder/PB_Pickup_Medkit.asset",
+                "Assets/Models/ProBuilder/PB_Pickup_CreditCoin.asset"
+            };
+            foreach (var pbPath in unifiedProBuilderCharsAndVehicles)
+            {
+                var pm = AssetDatabase.LoadAssetAtPath<Mesh>(pbPath);
+                Assert.IsNotNull(pm, $"Missing ProBuilder character/vehicle/pickup mesh {pbPath}");
+                Assert.Greater(pm.vertexCount, 120, $"Expected multi-part sculpted ProBuilder geometry (>120 verts) in {pbPath}, got {pm.vertexCount}");
+                Assert.AreEqual(pm.vertexCount, pm.colors.Length, $"ProBuilder mesh {pbPath} must include vertex color tones.");
             }
 
             var prevMission = StoryDirector.ActiveMissionIndex;

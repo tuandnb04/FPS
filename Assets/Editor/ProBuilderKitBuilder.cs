@@ -112,11 +112,19 @@ namespace Editor
 
                 OptimizeAndCompactMesh(savedCopy);
 
-                if (File.Exists(assetPath))
+                var existingMesh = AssetDatabase.LoadAssetAtPath<Mesh>(assetPath);
+                if (existingMesh != null)
                 {
-                    AssetDatabase.DeleteAsset(assetPath);
+                    existingMesh.Clear();
+                    EditorUtility.CopySerialized(savedCopy, existingMesh);
+                    EditorUtility.SetDirty(existingMesh);
+                    Object.DestroyImmediate(savedCopy);
+                    savedCopy = existingMesh;
                 }
-                AssetDatabase.CreateAsset(savedCopy, assetPath);
+                else
+                {
+                    AssetDatabase.CreateAsset(savedCopy, assetPath);
+                }
             }
 
             Object.DestroyImmediate(tempRoot);
@@ -212,6 +220,270 @@ namespace Editor
             public GameObject SniperPrefab;
         }
 
+        public struct ProBuilderCharacterAndVehiclePack
+        {
+            public Mesh CharTorso, CharChestRig, CharHelmet, CharVisor, CharBoonieHat, CharSkullMask, CharLimb, CharUpperArm, CharForearm;
+            public Mesh EnemyChaserTorso, EnemyChaserHead, EnemyHeavyTorso, EnemyHeavyCrown, EnemyBossTorso, EnemyBossTurret;
+            public Mesh VehicleHMMWV, VehicleBlackhawk, VehicleBlackhawkRotor, PickupMedkit, PickupCreditCoin;
+        }
+
+        public static ProBuilderCharacterAndVehiclePack BuildOrLoadProBuilderCharacterAndVehicleMeshes(Material refMat)
+        {
+            EnsureAssetFolder("Assets/Models");
+            EnsureAssetFolder(SavedMeshesDir);
+
+            var primary = new Color(0.92f, 0.92f, 0.92f, 1f);
+            var secondary = new Color(0.78f, 0.78f, 0.78f, 1f);
+            var dark = new Color(0.26f, 0.28f, 0.30f, 1f);
+            var steel = new Color(0.58f, 0.62f, 0.66f, 1f);
+            var bright = new Color(0.98f, 0.98f, 0.98f, 1f);
+            var lensGreen = new Color(0.32f, 0.96f, 0.48f, 1f);
+            var warningYellow = new Color(0.96f, 0.80f, 0.22f, 1f);
+
+            var pack = new ProBuilderCharacterAndVehiclePack
+            {
+                CharTorso = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Char_Torso.asset", "PB_Char_Torso", refMat, (p, m) =>
+                {
+                    AddSafeBevelPart(p, "UpperChest", new Vector3(0.52f, 0.30f, 0.32f), new Vector3(0f, 0.12f, 0f), m, color: primary);
+                    AddSafeBevelPart(p, "LowerAbdomen", new Vector3(0.44f, 0.24f, 0.28f), new Vector3(0f, -0.11f, 0f), m, color: secondary);
+                    AddSafeBevelPart(p, "CollarRing", new Vector3(0.28f, 0.08f, 0.26f), new Vector3(0f, 0.27f, -0.01f), m, color: dark);
+                    AddSafeBevelPart(p, "ShoulderSlopeL", new Vector3(0.14f, 0.10f, 0.26f), new Vector3(-0.22f, 0.22f, 0f), m, rot: Quaternion.Euler(0f, 0f, 16f), color: primary);
+                    AddSafeBevelPart(p, "ShoulderSlopeR", new Vector3(0.14f, 0.10f, 0.26f), new Vector3(0.22f, 0.22f, 0f), m, rot: Quaternion.Euler(0f, 0f, -16f), color: primary);
+                    AddSafeBevelPart(p, "SideRibL", new Vector3(0.06f, 0.24f, 0.26f), new Vector3(-0.26f, 0.02f, 0f), m, color: dark);
+                    AddSafeBevelPart(p, "SideRibR", new Vector3(0.06f, 0.24f, 0.26f), new Vector3(0.26f, 0.02f, 0f), m, color: dark);
+                    AddSafeBevelPart(p, "UtilityBelt", new Vector3(0.48f, 0.09f, 0.32f), new Vector3(0f, -0.22f, 0f), m, color: dark);
+                    AddSafeBevelPart(p, "BeltBuckle", new Vector3(0.10f, 0.08f, 0.05f), new Vector3(0f, -0.22f, 0.17f), m, color: steel);
+                }),
+                CharChestRig = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Char_ChestRig.asset", "PB_Char_ChestRig", refMat, (p, m) =>
+                {
+                    AddSafeBevelPart(p, "FrontSapiPlate", new Vector3(0.44f, 0.32f, 0.09f), new Vector3(0f, 0.01f, 0.17f), m, color: primary);
+                    AddSafeBevelPart(p, "RearSapiPlate", new Vector3(0.42f, 0.32f, 0.08f), new Vector3(0f, 0.01f, -0.17f), m, color: primary);
+                    AddSafeBevelPart(p, "CummerbundL", new Vector3(0.07f, 0.22f, 0.34f), new Vector3(-0.24f, -0.02f, 0f), m, color: secondary);
+                    AddSafeBevelPart(p, "CummerbundR", new Vector3(0.07f, 0.22f, 0.34f), new Vector3(0.24f, -0.02f, 0f), m, color: secondary);
+                    AddSafeBevelPart(p, "HarnessStrapL", new Vector3(0.09f, 0.06f, 0.32f), new Vector3(-0.15f, 0.18f, 0f), m, color: dark);
+                    AddSafeBevelPart(p, "HarnessStrapR", new Vector3(0.09f, 0.06f, 0.32f), new Vector3(0.15f, 0.18f, 0f), m, color: dark);
+                    AddSafeBevelPart(p, "MagPouchL", new Vector3(0.10f, 0.15f, 0.07f), new Vector3(-0.12f, -0.06f, 0.22f), m, color: dark);
+                    AddSafeBevelPart(p, "MagPouchC", new Vector3(0.10f, 0.15f, 0.07f), new Vector3(0f, -0.06f, 0.22f), m, color: dark);
+                    AddSafeBevelPart(p, "MagPouchR", new Vector3(0.10f, 0.15f, 0.07f), new Vector3(0.12f, -0.06f, 0.22f), m, color: dark);
+                    AddSafeBevelPart(p, "AdminPouch", new Vector3(0.18f, 0.10f, 0.05f), new Vector3(0.04f, 0.09f, 0.21f), m, color: secondary);
+                    p.Add(MakeCyl("RadioWhip", 6, 0.012f, 0.24f, new Vector3(-0.19f, 0.22f, -0.08f), m, color: dark));
+                }),
+                CharHelmet = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Char_Helmet.asset", "PB_Char_Helmet", refMat, (p, m) =>
+                {
+                    AddSafeBevelPart(p, "HelmetCrown", new Vector3(0.36f, 0.24f, 0.40f), new Vector3(0f, 0.04f, 0f), m, color: primary);
+                    AddSafeBevelPart(p, "RearNapeSkirt", new Vector3(0.34f, 0.14f, 0.16f), new Vector3(0f, -0.05f, -0.14f), m, color: primary);
+                    AddSafeBevelPart(p, "BrowLip", new Vector3(0.32f, 0.05f, 0.08f), new Vector3(0f, 0.06f, 0.19f), m, color: secondary);
+                    AddSafeBevelPart(p, "ArcRailL", new Vector3(0.04f, 0.05f, 0.24f), new Vector3(-0.19f, 0.01f, 0.02f), m, color: dark);
+                    AddSafeBevelPart(p, "ArcRailR", new Vector3(0.04f, 0.05f, 0.24f), new Vector3(0.19f, 0.01f, 0.02f), m, color: dark);
+                    AddSafeBevelPart(p, "NvgShroud", new Vector3(0.09f, 0.09f, 0.04f), new Vector3(0f, 0.07f, 0.21f), m, color: steel);
+                    AddSafeBevelPart(p, "Counterweight", new Vector3(0.16f, 0.09f, 0.07f), new Vector3(0f, -0.02f, -0.21f), m, color: dark);
+                    AddSafeBevelPart(p, "ComTacCupL", new Vector3(0.06f, 0.11f, 0.10f), new Vector3(-0.19f, -0.07f, 0f), m, color: dark);
+                    AddSafeBevelPart(p, "ComTacCupR", new Vector3(0.06f, 0.11f, 0.10f), new Vector3(0.19f, -0.07f, 0f), m, color: dark);
+                }),
+                CharVisor = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Char_Visor.asset", "PB_Char_Visor", refMat, (p, m) =>
+                {
+                    var fwdRot = Quaternion.Euler(90f, 0f, 0f);
+                    AddSafeBevelPart(p, "MountArm", new Vector3(0.06f, 0.05f, 0.08f), new Vector3(0f, 0.02f, -0.04f), m, color: dark);
+                    AddSafeBevelPart(p, "BridgeBar", new Vector3(0.24f, 0.035f, 0.04f), new Vector3(0f, 0.01f, 0.01f), m, color: dark);
+                    p.Add(MakeCyl("TubeInnerL", 8, 0.026f, 0.11f, new Vector3(-0.045f, 0f, 0.05f), m, rot: fwdRot, color: steel));
+                    p.Add(MakeCyl("TubeInnerR", 8, 0.026f, 0.11f, new Vector3(0.045f, 0f, 0.05f), m, rot: fwdRot, color: steel));
+                    p.Add(MakeCyl("TubeOuterL", 8, 0.026f, 0.11f, new Vector3(-0.115f, 0f, 0.04f), m, rot: Quaternion.Euler(90f, -14f, 0f), color: steel));
+                    p.Add(MakeCyl("TubeOuterR", 8, 0.026f, 0.11f, new Vector3(0.115f, 0f, 0.04f), m, rot: Quaternion.Euler(90f, 14f, 0f), color: steel));
+                    p.Add(MakeCyl("LensL", 8, 0.020f, 0.02f, new Vector3(-0.045f, 0f, 0.105f), m, rot: fwdRot, color: lensGreen));
+                    p.Add(MakeCyl("LensR", 8, 0.020f, 0.02f, new Vector3(0.045f, 0f, 0.105f), m, rot: fwdRot, color: lensGreen));
+                }),
+                CharBoonieHat = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Char_BoonieHat.asset", "PB_Char_BoonieHat", refMat, (p, m) =>
+                {
+                    AddSafeBevelPart(p, "HeadCore", new Vector3(0.30f, 0.20f, 0.32f), new Vector3(0f, -0.04f, 0f), m, color: dark);
+                    AddSafeBevelPart(p, "ComTacL", new Vector3(0.06f, 0.10f, 0.09f), new Vector3(-0.17f, -0.06f, 0f), m, color: dark);
+                    AddSafeBevelPart(p, "ComTacR", new Vector3(0.06f, 0.10f, 0.09f), new Vector3(0.17f, -0.06f, 0f), m, color: dark);
+                    p.Add(MakeCyl("Brim", 12, 0.28f, 0.035f, new Vector3(0f, 0.01f, 0f), m, color: primary));
+                    p.Add(MakeCyl("Crown", 12, 0.18f, 0.16f, new Vector3(0f, 0.09f, 0f), m, color: primary));
+                    p.Add(MakeCyl("FoliageBand", 12, 0.19f, 0.045f, new Vector3(0f, 0.05f, 0f), m, color: dark));
+                }),
+                CharSkullMask = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Char_SkullMask.asset", "PB_Char_SkullMask", refMat, (p, m) =>
+                {
+                    AddSafeBevelPart(p, "BalaclavaDome", new Vector3(0.34f, 0.30f, 0.36f), new Vector3(0f, 0.02f, -0.01f), m, color: dark);
+                    AddSafeBevelPart(p, "SkullFaceplate", new Vector3(0.26f, 0.18f, 0.10f), new Vector3(0f, -0.04f, 0.16f), m, color: bright);
+                    AddSafeBevelPart(p, "EyeSocketL", new Vector3(0.07f, 0.05f, 0.04f), new Vector3(-0.07f, 0.03f, 0.19f), m, color: dark);
+                    AddSafeBevelPart(p, "EyeSocketR", new Vector3(0.07f, 0.05f, 0.04f), new Vector3(0.07f, 0.03f, 0.19f), m, color: dark);
+                    AddSafeBevelPart(p, "JawRidge", new Vector3(0.16f, 0.06f, 0.06f), new Vector3(0f, -0.11f, 0.18f), m, color: bright);
+                    AddSafeBevelPart(p, "HeadsetL", new Vector3(0.06f, 0.11f, 0.10f), new Vector3(-0.18f, 0f, 0f), m, color: steel);
+                    AddSafeBevelPart(p, "HeadsetR", new Vector3(0.06f, 0.11f, 0.10f), new Vector3(0.18f, 0f, 0f), m, color: steel);
+                }),
+                CharLimb = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Char_Limb.asset", "PB_Char_Limb", refMat, (p, m) =>
+                {
+                    p.Add(MakeCyl("TrouserCore", 8, 0.105f, 0.48f, Vector3.zero, m, color: primary));
+                    p.Add(MakeCyl("TopCuff", 8, 0.112f, 0.06f, new Vector3(0f, 0.20f, 0f), m, color: dark));
+                    p.Add(MakeCyl("BotCuff", 8, 0.110f, 0.06f, new Vector3(0f, -0.20f, 0f), m, color: dark));
+                    AddSafeBevelPart(p, "CargoPocket", new Vector3(0.05f, 0.18f, 0.12f), new Vector3(0.09f, 0.02f, 0f), m, color: secondary);
+                    AddSafeBevelPart(p, "SeamStrip", new Vector3(0.03f, 0.36f, 0.06f), new Vector3(0f, 0f, 0.09f), m, color: dark);
+                }),
+                CharUpperArm = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Char_UpperArm.asset", "PB_Char_UpperArm", refMat, (p, m) =>
+                {
+                    AddSafeBevelPart(p, "DeltoidCap", new Vector3(0.16f, 0.11f, 0.16f), new Vector3(0f, -0.05f, 0f), m, color: primary);
+                    p.Add(MakeCyl("BicepSleeve", 8, 0.072f, 0.24f, new Vector3(0f, -0.17f, 0f), m, color: primary));
+                    AddSafeBevelPart(p, "ShoulderPocket", new Vector3(0.04f, 0.10f, 0.09f), new Vector3(0.07f, -0.13f, 0f), m, color: secondary);
+                    p.Add(MakeCyl("ElbowCuff", 8, 0.068f, 0.05f, new Vector3(0f, -0.28f, 0f), m, color: dark));
+                }),
+                CharForearm = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Char_Forearm.asset", "PB_Char_Forearm", refMat, (p, m) =>
+                {
+                    AddSafeBevelPart(p, "ElbowPad", new Vector3(0.12f, 0.08f, 0.12f), new Vector3(0f, -0.04f, -0.02f), m, color: dark);
+                    p.Add(MakeCyl("ForearmSleeve", 8, 0.062f, 0.20f, new Vector3(0f, -0.15f, 0f), m, color: primary));
+                    AddSafeBevelPart(p, "WristBracer", new Vector3(0.04f, 0.09f, 0.08f), new Vector3(0.06f, -0.15f, 0f), m, color: dark);
+                    p.Add(MakeCyl("WristCuff", 8, 0.056f, 0.04f, new Vector3(0f, -0.25f, 0f), m, color: dark));
+                }),
+                EnemyChaserTorso = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Enemy_ChaserTorso.asset", "PB_Enemy_ChaserTorso", refMat, (p, m) =>
+                {
+                    AddSafeBevelPart(p, "JacketTorso", new Vector3(0.52f, 0.50f, 0.34f), Vector3.zero, m, color: primary);
+                    AddSafeBevelPart(p, "ShemaghCollar", new Vector3(0.32f, 0.09f, 0.30f), new Vector3(0f, 0.25f, 0f), m, color: dark);
+                    AddSafeBevelPart(p, "BandolierChest", new Vector3(0.46f, 0.16f, 0.38f), new Vector3(0f, 0.04f, 0.02f), m, color: secondary);
+                    AddSafeBevelPart(p, "AkPouchL", new Vector3(0.09f, 0.16f, 0.06f), new Vector3(-0.12f, -0.02f, 0.20f), m, color: dark);
+                    AddSafeBevelPart(p, "AkPouchC", new Vector3(0.09f, 0.16f, 0.06f), new Vector3(0f, -0.02f, 0.20f), m, color: dark);
+                    AddSafeBevelPart(p, "AkPouchR", new Vector3(0.09f, 0.16f, 0.06f), new Vector3(0.12f, -0.02f, 0.20f), m, color: dark);
+                    AddSafeBevelPart(p, "WaistBelt", new Vector3(0.48f, 0.08f, 0.36f), new Vector3(0f, -0.20f, 0f), m, color: dark);
+                }),
+                EnemyChaserHead = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Enemy_ChaserHead.asset", "PB_Enemy_ChaserHead", refMat, (p, m) =>
+                {
+                    AddSafeBevelPart(p, "HelmetDome", new Vector3(0.36f, 0.22f, 0.38f), new Vector3(0f, 0.06f, 0f), m, color: primary);
+                    AddSafeBevelPart(p, "BalaclavaLower", new Vector3(0.30f, 0.16f, 0.32f), new Vector3(0f, -0.09f, 0f), m, color: dark);
+                    AddSafeBevelPart(p, "VisorBrow", new Vector3(0.34f, 0.07f, 0.12f), new Vector3(0f, 0.03f, 0.16f), m, color: steel);
+                    AddSafeBevelPart(p, "EyeSlit", new Vector3(0.24f, 0.04f, 0.05f), new Vector3(0f, -0.02f, 0.18f), m, color: dark);
+                    AddSafeBevelPart(p, "EarPodL", new Vector3(0.05f, 0.10f, 0.09f), new Vector3(-0.18f, -0.02f, 0f), m, color: dark);
+                    AddSafeBevelPart(p, "EarPodR", new Vector3(0.05f, 0.10f, 0.09f), new Vector3(0.18f, -0.02f, 0f), m, color: dark);
+                }),
+                EnemyHeavyTorso = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Enemy_HeavyTorso.asset", "PB_Enemy_HeavyTorso", refMat, (p, m) =>
+                {
+                    AddSafeBevelPart(p, "EodCore", new Vector3(0.76f, 0.62f, 0.52f), Vector3.zero, m, color: primary);
+                    AddSafeBevelPart(p, "NeckGorget", new Vector3(0.52f, 0.14f, 0.44f), new Vector3(0f, 0.30f, 0.02f), m, color: dark);
+                    AddSafeBevelPart(p, "ChestGlacis", new Vector3(0.64f, 0.36f, 0.14f), new Vector3(0f, 0.06f, 0.25f), m, rot: Quaternion.Euler(-10f, 0f, 0f), color: secondary);
+                    AddSafeBevelPart(p, "ShoulderYokeL", new Vector3(0.18f, 0.22f, 0.44f), new Vector3(-0.36f, 0.18f, 0f), m, color: dark);
+                    AddSafeBevelPart(p, "ShoulderYokeR", new Vector3(0.18f, 0.22f, 0.44f), new Vector3(0.36f, 0.18f, 0f), m, color: dark);
+                    AddSafeBevelPart(p, "GroinFlap", new Vector3(0.38f, 0.18f, 0.10f), new Vector3(0f, -0.24f, 0.26f), m, color: dark);
+                    AddSafeBevelPart(p, "RearPowerPack", new Vector3(0.52f, 0.44f, 0.18f), new Vector3(0f, 0.04f, -0.26f), m, color: steel);
+                }),
+                EnemyHeavyCrown = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Enemy_HeavyCrown.asset", "PB_Enemy_HeavyCrown", refMat, (p, m) =>
+                {
+                    AddSafeBevelPart(p, "AltynDome", new Vector3(0.44f, 0.32f, 0.46f), new Vector3(0f, 0.02f, 0f), m, color: primary);
+                    AddSafeBevelPart(p, "BlastVisor", new Vector3(0.40f, 0.22f, 0.10f), new Vector3(0f, -0.02f, 0.20f), m, color: steel);
+                    AddSafeBevelPart(p, "ViewportSlit", new Vector3(0.28f, 0.045f, 0.04f), new Vector3(0f, 0.02f, 0.24f), m, color: dark);
+                    AddSafeBevelPart(p, "TopCommsRidge", new Vector3(0.10f, 0.06f, 0.28f), new Vector3(0f, 0.19f, 0f), m, color: dark);
+                    AddSafeBevelPart(p, "SidePodL", new Vector3(0.07f, 0.12f, 0.12f), new Vector3(-0.22f, -0.02f, 0f), m, color: dark);
+                    AddSafeBevelPart(p, "SidePodR", new Vector3(0.07f, 0.12f, 0.12f), new Vector3(0.22f, -0.02f, 0f), m, color: dark);
+                }),
+                EnemyBossTorso = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Enemy_BossTorso.asset", "PB_Enemy_BossTorso", refMat, (p, m) =>
+                {
+                    var sideRot = Quaternion.Euler(0f, 0f, 90f);
+                    AddSafeBevelPart(p, "MainHull", new Vector3(1.42f, 0.78f, 2.28f), new Vector3(0f, 0.06f, 0f), m, color: primary);
+                    AddSafeBevelPart(p, "FrontGlacis", new Vector3(1.36f, 0.42f, 0.56f), new Vector3(0f, -0.05f, 1.12f), m, rot: Quaternion.Euler(24f, 0f, 0f), color: secondary);
+                    AddSafeBevelPart(p, "SponsonL", new Vector3(0.36f, 0.54f, 2.38f), new Vector3(-0.82f, -0.18f, 0f), m, color: dark);
+                    AddSafeBevelPart(p, "SponsonR", new Vector3(0.36f, 0.54f, 2.38f), new Vector3(0.82f, -0.18f, 0f), m, color: dark);
+                    for (var w = 0; w < 4; w++)
+                    {
+                        var wz = -0.82f + w * 0.55f;
+                        p.Add(MakeCyl("RoadWheelL_" + w, 10, 0.22f, 0.26f, new Vector3(-0.86f, -0.34f, wz), m, rot: sideRot, color: steel));
+                        p.Add(MakeCyl("RoadWheelR_" + w, 10, 0.22f, 0.26f, new Vector3(0.86f, -0.34f, wz), m, rot: sideRot, color: steel));
+                    }
+                    AddSafeBevelPart(p, "RearEngineDeck", new Vector3(1.16f, 0.22f, 0.72f), new Vector3(0f, 0.46f, -0.72f), m, color: dark);
+                    AddSafeBevelPart(p, "SensorLampL", new Vector3(0.16f, 0.10f, 0.08f), new Vector3(-0.46f, 0.18f, 1.18f), m, color: warningYellow);
+                    AddSafeBevelPart(p, "SensorLampR", new Vector3(0.16f, 0.10f, 0.08f), new Vector3(0.46f, 0.18f, 1.18f), m, color: warningYellow);
+                }),
+                EnemyBossTurret = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Enemy_BossTurret.asset", "PB_Enemy_BossTurret", refMat, (p, m) =>
+                {
+                    var fwdRot = Quaternion.Euler(90f, 0f, 0f);
+                    AddSafeBevelPart(p, "TurretBustle", new Vector3(0.96f, 0.56f, 1.28f), new Vector3(0f, 0.16f, -0.10f), m, color: primary);
+                    AddSafeBevelPart(p, "EraCheekL", new Vector3(0.20f, 0.42f, 0.88f), new Vector3(-0.52f, 0.16f, 0.08f), m, rot: Quaternion.Euler(0f, 10f, 0f), color: secondary);
+                    AddSafeBevelPart(p, "EraCheekR", new Vector3(0.20f, 0.42f, 0.88f), new Vector3(0.52f, 0.16f, 0.08f), m, rot: Quaternion.Euler(0f, -10f, 0f), color: secondary);
+                    p.Add(MakeCyl("Cupola", 10, 0.26f, 0.18f, new Vector3(-0.18f, 0.52f, -0.22f), m, color: dark));
+                    AddSafeBevelPart(p, "OpticMast", new Vector3(0.18f, 0.24f, 0.22f), new Vector3(0.22f, 0.54f, 0.18f), m, color: dark);
+                    AddSafeBevelPart(p, "GunMantlet", new Vector3(0.48f, 0.34f, 0.36f), new Vector3(0f, 0.18f, 0.62f), m, color: dark);
+                    p.Add(MakeCyl("CannonBarrelL", 10, 0.068f, 1.38f, new Vector3(-0.12f, 0.20f, 1.24f), m, rot: fwdRot, color: steel));
+                    p.Add(MakeCyl("CannonBarrelR", 10, 0.068f, 1.38f, new Vector3(0.12f, 0.20f, 1.24f), m, rot: fwdRot, color: steel));
+                    p.Add(MakeCyl("MuzzleBrakeL", 8, 0.092f, 0.18f, new Vector3(-0.12f, 0.20f, 1.92f), m, rot: fwdRot, color: dark));
+                    p.Add(MakeCyl("MuzzleBrakeR", 8, 0.092f, 0.18f, new Vector3(0.12f, 0.20f, 1.92f), m, rot: fwdRot, color: dark));
+                    AddSafeBevelPart(p, "AtgmPod", new Vector3(0.32f, 0.28f, 0.72f), new Vector3(0.62f, 0.40f, -0.05f), m, color: dark);
+                }),
+                VehicleHMMWV = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Vehicle_HMMWV.asset", "PB_Vehicle_HMMWV", refMat, (p, m) =>
+                {
+                    var sideRot = Quaternion.Euler(0f, 0f, 90f);
+                    AddSafeBevelPart(p, "ChassisFrame", new Vector3(1.88f, 0.36f, 4.30f), new Vector3(0f, 0.42f, 0f), m, color: dark);
+                    AddSafeBevelPart(p, "Hood", new Vector3(1.96f, 0.56f, 1.34f), new Vector3(0f, 0.88f, 1.44f), m, color: primary);
+                    AddSafeBevelPart(p, "BrushGuard", new Vector3(2.04f, 0.42f, 0.20f), new Vector3(0f, 0.76f, 2.18f), m, color: dark);
+                    AddSafeBevelPart(p, "FrontGrille", new Vector3(1.10f, 0.34f, 0.08f), new Vector3(0f, 0.90f, 2.12f), m, color: steel);
+                    AddSafeBevelPart(p, "CrewCab", new Vector3(2.04f, 0.94f, 1.96f), new Vector3(0f, 1.16f, -0.14f), m, color: primary);
+                    AddSafeBevelPart(p, "Windshield", new Vector3(1.76f, 0.40f, 0.10f), new Vector3(0f, 1.36f, 0.82f), m, rot: Quaternion.Euler(-16f, 0f, 0f), color: dark);
+                    AddSafeBevelPart(p, "SlantbackDeck", new Vector3(1.92f, 0.68f, 1.18f), new Vector3(0f, 1.02f, -1.58f), m, rot: Quaternion.Euler(14f, 0f, 0f), color: secondary);
+                    p.Add(MakeCyl("TurretRing", 12, 0.48f, 0.16f, new Vector3(0f, 1.70f, -0.10f), m, color: dark));
+                    AddSafeBevelPart(p, "GunShield", new Vector3(0.56f, 0.34f, 0.08f), new Vector3(0f, 1.88f, 0.24f), m, color: steel);
+                    p.Add(MakeCyl("HmgBarrel", 8, 0.032f, 0.78f, new Vector3(0f, 1.90f, 0.58f), m, rot: Quaternion.Euler(90f, 0f, 0f), color: dark));
+                    var wheelXs = new[] { -1.04f, 1.04f };
+                    var wheelZs = new[] { 1.48f, -1.42f };
+                    foreach (var wx in wheelXs)
+                    {
+                        foreach (var wz in wheelZs)
+                        {
+                            p.Add(MakeCyl($"Tire_{wx}_{wz}", 12, 0.44f, 0.30f, new Vector3(wx, 0.44f, wz), m, rot: sideRot, color: dark));
+                            p.Add(MakeCyl($"Hub_{wx}_{wz}", 8, 0.22f, 0.33f, new Vector3(wx, 0.44f, wz), m, rot: sideRot, color: steel));
+                        }
+                    }
+                }),
+                VehicleBlackhawk = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Vehicle_Blackhawk.asset", "PB_Vehicle_Blackhawk", refMat, (p, m) =>
+                {
+                    var fwdRot = Quaternion.Euler(90f, 0f, 0f);
+                    var sideRot = Quaternion.Euler(0f, 0f, 90f);
+                    AddSafeBevelPart(p, "NoseRadome", new Vector3(1.72f, 1.16f, 1.65f), new Vector3(0f, 1.08f, 3.65f), m, rot: Quaternion.Euler(10f, 0f, 0f), color: primary);
+                    AddSafeBevelPart(p, "CockpitCanopy", new Vector3(1.88f, 0.92f, 1.50f), new Vector3(0f, 1.68f, 2.75f), m, rot: Quaternion.Euler(-20f, 0f, 0f), color: dark);
+                    AddSafeBevelPart(p, "CabinFuselage", new Vector3(2.26f, 1.78f, 4.40f), new Vector3(0f, 1.48f, 0.15f), m, color: primary);
+                    AddSafeBevelPart(p, "EngineNacelleL", new Vector3(0.62f, 0.58f, 2.15f), new Vector3(-0.62f, 2.52f, 0.45f), m, color: secondary);
+                    AddSafeBevelPart(p, "EngineNacelleR", new Vector3(0.62f, 0.58f, 2.15f), new Vector3(0.62f, 2.52f, 0.45f), m, color: secondary);
+                    p.Add(MakeCyl("RotorMast", 10, 0.26f, 0.65f, new Vector3(0f, 2.86f, 0.55f), m, color: dark));
+                    AddSafeBevelPart(p, "StubWingL", new Vector3(1.45f, 0.18f, 0.82f), new Vector3(-1.68f, 1.62f, 0.20f), m, color: secondary);
+                    AddSafeBevelPart(p, "StubWingR", new Vector3(1.45f, 0.18f, 0.82f), new Vector3(1.68f, 1.62f, 0.20f), m, color: secondary);
+                    p.Add(MakeCyl("FuelPodL", 8, 0.24f, 1.85f, new Vector3(-2.05f, 1.32f, 0.15f), m, rot: fwdRot, color: dark));
+                    p.Add(MakeCyl("FuelPodR", 8, 0.24f, 1.85f, new Vector3(2.05f, 1.32f, 0.15f), m, rot: fwdRot, color: dark));
+                    AddSafeBevelPart(p, "TailBoom", new Vector3(0.62f, 0.68f, 5.10f), new Vector3(0f, 1.56f, -4.45f), m, color: primary);
+                    AddSafeBevelPart(p, "TailFin", new Vector3(0.22f, 1.55f, 0.92f), new Vector3(0f, 2.28f, -6.95f), m, rot: Quaternion.Euler(-16f, 0f, 0f), color: secondary);
+                    AddSafeBevelPart(p, "Stabilator", new Vector3(2.80f, 0.14f, 0.68f), new Vector3(0f, 1.48f, -7.05f), m, color: secondary);
+                    p.Add(MakeCyl("TailRotorHub", 8, 0.14f, 0.22f, new Vector3(0.24f, 2.65f, -7.15f), m, rot: sideRot, color: dark));
+                    AddSafeBevelPart(p, "TailBladeA", new Vector3(0.06f, 1.65f, 0.18f), new Vector3(0.32f, 2.65f, -7.15f), m, color: warningYellow);
+                    AddSafeBevelPart(p, "TailBladeB", new Vector3(0.06f, 0.18f, 1.65f), new Vector3(0.32f, 2.65f, -7.15f), m, color: warningYellow);
+                    p.Add(MakeCyl("GearWheelL", 10, 0.32f, 0.22f, new Vector3(-1.18f, 0.32f, 1.95f), m, rot: sideRot, color: dark));
+                    p.Add(MakeCyl("GearWheelR", 10, 0.32f, 0.22f, new Vector3(1.18f, 0.32f, 1.95f), m, rot: sideRot, color: dark));
+                    p.Add(MakeCyl("TailWheel", 8, 0.20f, 0.16f, new Vector3(0f, 0.20f, -5.85f), m, rot: sideRot, color: dark));
+                }),
+                VehicleBlackhawkRotor = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Vehicle_BlackhawkRotor.asset", "PB_Vehicle_BlackhawkRotor", refMat, (p, m) =>
+                {
+                    p.Add(MakeCyl("RotorHub", 12, 0.38f, 0.34f, Vector3.zero, m, color: dark));
+                    p.Add(MakeCyl("Swashplate", 12, 0.46f, 0.10f, new Vector3(0f, -0.10f, 0f), m, color: steel));
+                    AddSafeBevelPart(p, "BladeA", new Vector3(9.10f, 0.06f, 0.34f), Vector3.zero, m, color: dark);
+                    AddSafeBevelPart(p, "BladeB", new Vector3(0.34f, 0.06f, 9.10f), Vector3.zero, m, color: dark);
+                    AddSafeBevelPart(p, "TipW", new Vector3(0.35f, 0.07f, 0.36f), new Vector3(-4.52f, 0f, 0f), m, color: warningYellow);
+                    AddSafeBevelPart(p, "TipE", new Vector3(0.35f, 0.07f, 0.36f), new Vector3(4.52f, 0f, 0f), m, color: warningYellow);
+                    AddSafeBevelPart(p, "TipN", new Vector3(0.36f, 0.07f, 0.35f), new Vector3(0f, 0f, 4.52f), m, color: warningYellow);
+                    AddSafeBevelPart(p, "TipS", new Vector3(0.36f, 0.07f, 0.35f), new Vector3(0f, 0f, -4.52f), m, color: warningYellow);
+                }),
+                PickupMedkit = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Pickup_Medkit.asset", "PB_Pickup_Medkit", refMat, (p, m) =>
+                {
+                    AddSafeBevelPart(p, "CaseBody", new Vector3(0.46f, 0.20f, 0.36f), Vector3.zero, m, color: primary);
+                    AddSafeBevelPart(p, "LidSeam", new Vector3(0.48f, 0.03f, 0.38f), new Vector3(0f, 0.04f, 0f), m, color: dark);
+                    AddSafeBevelPart(p, "Handle", new Vector3(0.16f, 0.04f, 0.05f), new Vector3(0f, 0.02f, 0.20f), m, color: dark);
+                    AddSafeBevelPart(p, "LatchL", new Vector3(0.05f, 0.08f, 0.04f), new Vector3(-0.14f, 0.02f, -0.18f), m, color: steel);
+                    AddSafeBevelPart(p, "LatchR", new Vector3(0.05f, 0.08f, 0.04f), new Vector3(0.14f, 0.02f, -0.18f), m, color: steel);
+                    AddSafeBevelPart(p, "CrossH", new Vector3(0.20f, 0.025f, 0.07f), new Vector3(0f, 0.11f, 0f), m, color: bright);
+                    AddSafeBevelPart(p, "CrossV", new Vector3(0.07f, 0.025f, 0.20f), new Vector3(0f, 0.11f, 0f), m, color: bright);
+                }),
+                PickupCreditCoin = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Pickup_CreditCoin.asset", "PB_Pickup_CreditCoin", refMat, (p, m) =>
+                {
+                    var fwdRot = Quaternion.Euler(90f, 0f, 0f);
+                    p.Add(MakeCyl("CoinRim", 12, 0.20f, 0.07f, Vector3.zero, m, rot: fwdRot, color: primary));
+                    p.Add(MakeCyl("CoinInner", 12, 0.15f, 0.085f, Vector3.zero, m, rot: fwdRot, color: secondary));
+                    AddSafeBevelPart(p, "CrestDiamond", new Vector3(0.12f, 0.12f, 0.11f), Vector3.zero, m, rot: Quaternion.Euler(0f, 0f, 45f), color: bright);
+                })
+            };
+            AssetDatabase.SaveAssets();
+            return pack;
+        }
+
         /// <summary>
         /// Builds and saves hard-surface ProBuilder weapon, tactical gear, shield, and prop meshes
         /// into Assets/Models/ProBuilder for runtime scene rigs.
@@ -292,7 +564,8 @@ namespace Editor
 
         public static EditableArsenalPrefabs BuildOrSaveEditableWeaponPrefabs(
             UnifiedArsenalMeshPack meshes,
-            WeaponMaterialPalette mats)
+            WeaponMaterialPalette mats,
+            bool preserveExisting = false)
         {
             EnsureAssetFolder("Assets/Prefabs");
             EnsureAssetFolder("Assets/Prefabs/Weapons");
@@ -313,18 +586,18 @@ namespace Editor
                 mats.OliveDrab
             };
 
-            Mesh[] magMeshes =
+            SingleSubmeshPartBuilder[] magPartBuilders =
             {
-                meshes.MagStanag,
-                meshes.ShotgunShell,
-                meshes.MagDmrBox,
-                meshes.MagRpgWarhead,
-                meshes.MagAkCurved,
-                meshes.MagVectorStick,
-                meshes.MagM249Box,
-                meshes.MagM32Cylinder,
-                meshes.MagStanag,
-                meshes.MagDmrBox
+                BuildMagStanagParts,
+                BuildShotgunShellParts,
+                BuildMagDmrBoxParts,
+                BuildMagRpgWarheadParts,
+                BuildMagAkCurvedParts,
+                BuildMagVectorStickParts,
+                BuildMagM249BoxParts,
+                BuildMagM32CylinderParts,
+                BuildMagStanagParts,
+                BuildMagDmrBoxParts
             };
             string[] magPrefabNames =
             {
@@ -342,90 +615,90 @@ namespace Editor
             var magPrefabs = new GameObject[SaveManager.WeaponCount];
             for (var i = 0; i < SaveManager.WeaponCount; i++)
             {
-                magPrefabs[i] = BuildAndSaveSingleMagPrefab(
+                magPrefabs[i] = BuildModularMagPrefab(
                     "Assets/Prefabs/Magazines/" + magPrefabNames[i] + ".prefab",
                     magPrefabNames[i],
-                    magMeshes[i],
+                    magPartBuilders[i],
                     magMaterials[i]);
             }
 
             var playerPrefabs = new GameObject[SaveManager.WeaponCount];
             playerPrefabs[0] = BuildModularWeaponPrefab(
                 "Assets/Prefabs/Weapons/Prefab_Weapon_PulseRifle.prefab", "Weapon_PulseRifle",
-                BuildPulseRifleParts, mats, 0.65f, Vector3.zero,
-                new Vector3(0f, -0.028f, 0.165f), new Vector3(0f, -0.060f, -0.033f), new Vector3(0f, 0.020f, 0.555f),
-                meshes.MagStanag, magMaterials[0], new Vector3(0f, -0.105f, 0.080f), Vector3.zero);
+                BuildPulseRifleParts, mats, 0.72f, Vector3.zero,
+                new Vector3(0f, -0.028f, 0.185f), new Vector3(0f, -0.062f, -0.036f), new Vector3(0f, 0.022f, 0.620f),
+                meshes.MagStanag, magMaterials[0], new Vector3(0f, -0.105f, 0.082f), Vector3.zero);
 
             playerPrefabs[1] = BuildModularWeaponPrefab(
                 "Assets/Prefabs/Weapons/Prefab_Weapon_Shotgun.prefab", "Weapon_Shotgun",
-                BuildShotgunParts, mats, 0.68f, Vector3.zero,
-                new Vector3(0f, -0.012f, 0.180f), new Vector3(0f, -0.060f, -0.055f), new Vector3(0f, 0.028f, 0.510f),
+                BuildShotgunParts, mats, 0.73f, Vector3.zero,
+                new Vector3(0f, -0.012f, 0.195f), new Vector3(0f, -0.062f, -0.058f), new Vector3(0f, 0.030f, 0.585f),
                 null, null, Vector3.zero, Vector3.zero);
 
             playerPrefabs[2] = BuildModularWeaponPrefab(
                 "Assets/Prefabs/Weapons/Prefab_Weapon_Railgun.prefab", "Weapon_Railgun",
-                BuildRailgunDmrParts, mats, 0.66f, new Vector3(0f, 0f, -0.02f),
-                new Vector3(0f, -0.010f, 0.195f), new Vector3(0f, -0.058f, -0.052f), new Vector3(0f, 0.020f, 0.690f),
+                BuildRailgunDmrParts, mats, 0.72f, new Vector3(0f, 0f, -0.02f),
+                new Vector3(0f, -0.010f, 0.210f), new Vector3(0f, -0.060f, -0.056f), new Vector3(0f, 0.022f, 0.765f),
                 meshes.MagDmrBox, magMaterials[2], new Vector3(0f, -0.105f, 0.085f), Vector3.zero);
 
             playerPrefabs[3] = BuildModularWeaponPrefab(
                 "Assets/Prefabs/Weapons/Prefab_Weapon_Rocket.prefab", "Weapon_Rocket",
-                BuildRpg7LauncherParts, mats, 0.85f, new Vector3(0.04f, 0.04f, -0.06f),
-                new Vector3(0f, -0.068f, 0.136f), new Vector3(0f, -0.068f, -0.034f), new Vector3(0f, 0.025f, 0.595f),
-                meshes.MagRpgWarhead, magMaterials[3], new Vector3(0f, 0.029f, 0.560f), Vector3.zero);
+                BuildRpg7LauncherParts, mats, 0.86f, new Vector3(0.04f, 0.04f, -0.06f),
+                new Vector3(0f, -0.068f, 0.138f), new Vector3(0f, -0.068f, -0.034f), new Vector3(0f, 0.025f, 0.605f),
+                meshes.MagRpgWarhead, magMaterials[3], new Vector3(0f, 0.029f, 0.565f), Vector3.zero);
 
             playerPrefabs[4] = BuildModularWeaponPrefab(
                 "Assets/Prefabs/Weapons/Prefab_Weapon_AN94.prefab", "Weapon_AN94",
-                BuildAn94Parts, mats, 0.66f, Vector3.zero,
-                new Vector3(0f, -0.024f, 0.180f), new Vector3(0f, -0.060f, -0.038f), new Vector3(0f, 0.017f, 0.598f),
+                BuildAn94Parts, mats, 0.72f, Vector3.zero,
+                new Vector3(0f, -0.024f, 0.195f), new Vector3(0f, -0.062f, -0.042f), new Vector3(0f, 0.018f, 0.665f),
                 meshes.MagAkCurved, magMaterials[4], new Vector3(0.008f, -0.105f, 0.085f), new Vector3(0f, 0f, 5f));
 
             playerPrefabs[5] = BuildModularWeaponPrefab(
                 "Assets/Prefabs/Weapons/Prefab_Weapon_VectorSMG.prefab", "Weapon_VectorSMG",
-                BuildVectorSmgParts, mats, 0.65f, new Vector3(0f, 0f, 0.02f),
-                new Vector3(0f, -0.042f, 0.165f), new Vector3(0f, -0.060f, -0.032f), new Vector3(0f, 0.014f, 0.362f),
+                BuildVectorSmgParts, mats, 0.72f, new Vector3(0f, 0f, 0.02f),
+                new Vector3(0f, -0.042f, 0.180f), new Vector3(0f, -0.062f, -0.035f), new Vector3(0f, 0.014f, 0.435f),
                 meshes.MagVectorStick, magMaterials[5], new Vector3(0f, -0.145f, 0.120f), Vector3.zero);
 
             playerPrefabs[6] = BuildModularWeaponPrefab(
                 "Assets/Prefabs/Weapons/Prefab_Weapon_M249.prefab", "Weapon_M249",
-                BuildM249Parts, mats, 0.68f, Vector3.zero,
-                new Vector3(0f, -0.037f, 0.245f), new Vector3(0f, -0.075f, -0.054f), new Vector3(0f, 0.016f, 0.670f),
+                BuildM249Parts, mats, 0.74f, Vector3.zero,
+                new Vector3(0f, -0.038f, 0.260f), new Vector3(0f, -0.078f, -0.058f), new Vector3(0f, 0.018f, 0.730f),
                 meshes.MagM249Box, magMaterials[6], new Vector3(0.025f, -0.100f, 0.120f), Vector3.zero);
 
             playerPrefabs[7] = BuildModularWeaponPrefab(
                 "Assets/Prefabs/Weapons/Prefab_Weapon_M32.prefab", "Weapon_M32",
-                BuildM32Parts, mats, 0.72f, Vector3.zero,
-                new Vector3(0f, -0.068f, 0.223f), new Vector3(0f, -0.070f, -0.079f), new Vector3(0f, 0.023f, 0.405f),
+                BuildM32Parts, mats, 0.76f, Vector3.zero,
+                new Vector3(0f, -0.070f, 0.235f), new Vector3(0f, -0.072f, -0.082f), new Vector3(0f, 0.024f, 0.440f),
                 meshes.MagM32Cylinder, magMaterials[7], new Vector3(0f, 0.015f, 0.060f), Vector3.zero);
 
             playerPrefabs[8] = BuildModularWeaponPrefab(
                 "Assets/Prefabs/Weapons/Prefab_Weapon_M16A4.prefab", "Weapon_M16A4",
-                BuildM16A4Parts, mats, 0.65f, Vector3.zero,
-                new Vector3(0f, -0.042f, 0.165f), new Vector3(0f, -0.060f, -0.033f), new Vector3(0f, 0.020f, 0.640f),
-                meshes.MagStanag, magMaterials[8], new Vector3(0f, -0.105f, 0.080f), Vector3.zero);
+                BuildM16A4Parts, mats, 0.72f, Vector3.zero,
+                new Vector3(0f, -0.042f, 0.180f), new Vector3(0f, -0.062f, -0.036f), new Vector3(0f, 0.022f, 0.720f),
+                meshes.MagStanag, magMaterials[8], new Vector3(0f, -0.105f, 0.082f), Vector3.zero);
 
             playerPrefabs[9] = BuildModularWeaponPrefab(
                 "Assets/Prefabs/Weapons/Prefab_Weapon_XM25.prefab", "Weapon_XM25",
-                BuildXm25Parts, mats, 0.68f, Vector3.zero,
-                new Vector3(0f, -0.032f, 0.195f), new Vector3(0f, -0.060f, 0.025f), new Vector3(0f, 0.016f, 0.480f),
+                BuildXm25Parts, mats, 0.74f, Vector3.zero,
+                new Vector3(0f, -0.034f, 0.210f), new Vector3(0f, -0.062f, 0.028f), new Vector3(0f, 0.018f, 0.535f),
                 meshes.MagDmrBox, magMaterials[9], new Vector3(0f, -0.105f, -0.145f), Vector3.zero);
 
             var ak74Prefab = BuildModularWeaponPrefab(
                 "Assets/Prefabs/Weapons/Prefab_Weapon_AK74.prefab", "EnemyWeapon_AK74",
-                BuildAk74Parts, mats, 0.65f, Vector3.zero,
-                new Vector3(0f, -0.024f, 0.175f), new Vector3(0f, -0.060f, -0.036f), new Vector3(0f, 0.015f, 0.569f),
+                BuildAk74Parts, mats, 0.72f, Vector3.zero,
+                new Vector3(0f, -0.024f, 0.195f), new Vector3(0f, -0.062f, -0.040f), new Vector3(0f, 0.017f, 0.630f),
                 meshes.MagAkCurved, mats.DarkPolymer, new Vector3(0f, -0.105f, 0.080f), new Vector3(0f, 0f, 3f));
 
             var pkmPrefab = BuildModularWeaponPrefab(
                 "Assets/Prefabs/Weapons/Prefab_Weapon_PKM.prefab", "EnemyWeapon_PKM",
-                BuildPkmParts, mats, 0.68f, Vector3.zero,
-                new Vector3(0f, -0.026f, 0.210f), new Vector3(0f, -0.064f, -0.044f), new Vector3(0f, 0.019f, 0.656f),
+                BuildPkmParts, mats, 0.74f, Vector3.zero,
+                new Vector3(0f, -0.026f, 0.225f), new Vector3(0f, -0.066f, -0.048f), new Vector3(0f, 0.021f, 0.720f),
                 meshes.MagM249Box, mats.OliveDrab, new Vector3(0.025f, -0.100f, 0.110f), Vector3.zero);
 
             var sniperPrefab = BuildModularWeaponPrefab(
                 "Assets/Prefabs/Weapons/Prefab_Weapon_SniperOpticRifle.prefab", "EnemyWeapon_Sniper",
-                BuildSniperRifleParts, mats, 0.70f, Vector3.zero,
-                new Vector3(0f, -0.022f, 0.210f), new Vector3(0f, -0.070f, -0.070f), new Vector3(0f, 0.022f, 0.790f),
+                BuildSniperRifleParts, mats, 0.74f, Vector3.zero,
+                new Vector3(0f, -0.022f, 0.220f), new Vector3(0f, -0.072f, -0.074f), new Vector3(0f, 0.024f, 0.840f),
                 null, null, Vector3.zero, Vector3.zero);
 
             AssetDatabase.SaveAssets();
@@ -484,16 +757,71 @@ namespace Editor
             }
         }
 
-        private static GameObject BuildAndSaveSingleMagPrefab(string prefabPath, string name, Mesh mesh, Material mat)
+        private static GameObject BuildModularMagPrefab(string prefabPath, string name, SingleSubmeshPartBuilder partBuilder, Material mat)
         {
-            var go = new GameObject(name);
-            var mf = go.AddComponent<MeshFilter>();
-            mf.sharedMesh = mesh;
-            var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = mat;
-            AssignTagAndLayerRecursive(go, "Magazine", "WeaponProp");
-            var saved = PrefabUtility.SaveAsPrefabAsset(go, prefabPath);
-            Object.DestroyImmediate(go);
+            var container = new GameObject(name);
+            var partsHolder = new GameObject("ModularParts");
+            partsHolder.transform.SetParent(container.transform, false);
+
+            var parts = new List<ProBuilderMesh>();
+            partBuilder(parts, mat);
+
+            var moduleLibPath = "Assets/Models/ProBuilder/Modules/" + name + "_Modules.asset";
+            if (File.Exists(moduleLibPath))
+            {
+                AssetDatabase.DeleteAsset(moduleLibPath);
+            }
+
+            var createdMainAsset = false;
+            var neutralShade = new Color(0.96f, 0.96f, 0.96f, 1f);
+            foreach (var pb in parts)
+            {
+                if (pb == null) continue;
+                foreach (var f in pb.faces) pb.SetFaceColor(f, neutralShade);
+                pb.SetMaterial(pb.faces, mat);
+                Smoothing.ApplySmoothingGroups(pb, pb.faces, DefaultSmoothAngle);
+                pb.ToMesh();
+                pb.Refresh();
+
+                var partGo = pb.gameObject;
+                var mf = partGo.GetComponent<MeshFilter>();
+                var mr = partGo.GetComponent<MeshRenderer>();
+                if (mr != null)
+                {
+                    mr.sharedMaterial = mat;
+                    mr.shadowCastingMode = ShadowCastingMode.On;
+                }
+
+                if (mf != null && mf.sharedMesh != null)
+                {
+                    var persistentMesh = Object.Instantiate(mf.sharedMesh);
+                    persistentMesh.name = name + "_" + partGo.name;
+                    OptimizeAndCompactMesh(persistentMesh);
+                    if (!createdMainAsset)
+                    {
+                        AssetDatabase.CreateAsset(persistentMesh, moduleLibPath);
+                        createdMainAsset = true;
+                    }
+                    else
+                    {
+                        AssetDatabase.AddObjectToAsset(persistentMesh, moduleLibPath);
+                    }
+                    mf.sharedMesh = persistentMesh;
+                }
+
+                var lp = partGo.transform.localPosition;
+                var lr = partGo.transform.localRotation;
+                var ls = partGo.transform.localScale;
+                Object.DestroyImmediate(pb);
+                partGo.transform.SetParent(partsHolder.transform, false);
+                partGo.transform.localPosition = lp;
+                partGo.transform.localRotation = lr;
+                partGo.transform.localScale = ls;
+            }
+
+            AssignTagAndLayerRecursive(container, "Magazine", "WeaponProp");
+            var saved = PrefabUtility.SaveAsPrefabAsset(container, prefabPath);
+            Object.DestroyImmediate(container);
             return saved;
         }
 
@@ -534,10 +862,12 @@ namespace Editor
             }
 
             var createdMainAsset = false;
+            var neutralShade = new Color(0.96f, 0.96f, 0.96f, 1f);
             foreach (var pb in parts)
             {
                 if (pb == null) continue;
                 var partMat = ResolvePartMaterial(pb, pal);
+                foreach (var f in pb.faces) pb.SetFaceColor(f, neutralShade);
                 pb.SetMaterial(pb.faces, partMat);
                 Smoothing.ApplySmoothingGroups(pb, pb.faces, DefaultSmoothAngle);
                 pb.ToMesh();
@@ -637,75 +967,84 @@ namespace Editor
         {
             var steel = new Color(0.84f, 0.88f, 0.92f, 1f);
             var darkGrip = new Color(0.54f, 0.57f, 0.60f, 1f);
+            var coyote = new Color(0.92f, 0.80f, 0.58f, 1f);
             var fwdRot = Quaternion.Euler(90f, 0f, 0f);
 
-            AddSafeBevelPart(parts, "Receiver", new Vector3(0.095f, 0.135f, 0.44f), new Vector3(0f, -0.01f, 0.04f), mat, color: steel);
-            AddSafeBevelPart(parts, "FeedTrayCover", new Vector3(0.088f, 0.032f, 0.28f), new Vector3(0f, 0.070f, 0.06f), mat, color: steel);
-            AddSafeBevelPart(parts, "FeedTopRail", new Vector3(0.034f, 0.008f, 0.23f), new Vector3(0f, 0.090f, 0.05f), mat, color: darkGrip);
-            AddSafeBevelPart(parts, "RearIronSight", new Vector3(0.028f, 0.020f, 0.028f), new Vector3(0f, 0.102f, -0.06f), mat, color: darkGrip);
-            AddSafeBevelPart(parts, "CoolingShroud", new Vector3(0.080f, 0.052f, 0.36f), new Vector3(0f, 0.030f, 0.39f), mat, color: steel);
-            AddSafeBevelPart(parts, "RibbedHandguard", new Vector3(0.086f, 0.056f, 0.30f), new Vector3(0f, -0.025f, 0.36f), mat, color: darkGrip);
-            AddSafeBevelPart(parts, "GasBlock", new Vector3(0.038f, 0.038f, 0.20f), new Vector3(0f, 0.020f, 0.54f), mat, color: steel);
-            AddSafeBevelPart(parts, "FrontSightPost", new Vector3(0.022f, 0.038f, 0.026f), new Vector3(0f, 0.066f, 0.78f), mat, color: darkGrip);
-            parts.Add(MakeCyl("HeavyBarrel", 10, 0.022f, 0.56f, new Vector3(0f, 0.024f, 0.66f), mat, rot: fwdRot, color: steel));
-            parts.Add(MakeCyl("FlashHider", 8, 0.030f, 0.09f, new Vector3(0f, 0.024f, 0.94f), mat, rot: fwdRot, color: darkGrip));
-            AddSafeBevelPart(parts, "FeedChuteLip", new Vector3(0.090f, 0.045f, 0.100f), new Vector3(0.020f, -0.040f, 0.12f), mat, color: darkGrip);
-            AddSafeBevelPart(parts, "BipodMountCollar", new Vector3(0.064f, 0.038f, 0.052f), new Vector3(0f, -0.015f, 0.55f), mat, color: darkGrip);
-            AddSafeBevelPart(parts, "BipodLegL", new Vector3(0.020f, 0.022f, 0.18f), new Vector3(-0.042f, -0.042f, 0.45f), mat, rot: Quaternion.Euler(6f, 0f, 0f), color: darkGrip);
-            AddSafeBevelPart(parts, "BipodLegR", new Vector3(0.020f, 0.022f, 0.18f), new Vector3(0.042f, -0.042f, 0.45f), mat, rot: Quaternion.Euler(6f, 0f, 0f), color: darkGrip);
-            AddSafeBevelPart(parts, "StockCollar", new Vector3(0.072f, 0.110f, 0.055f), new Vector3(0f, -0.010f, -0.18f), mat, color: darkGrip);
-            parts.Add(MakeCyl("ParaStrutTop", 8, 0.014f, 0.27f, new Vector3(0f, 0.028f, -0.30f), mat, rot: fwdRot, color: steel));
-            parts.Add(MakeCyl("ParaStrutBot", 8, 0.014f, 0.27f, new Vector3(0f, -0.048f, -0.30f), mat, rot: fwdRot, color: steel));
-            AddSafeBevelPart(parts, "ButtPad", new Vector3(0.062f, 0.145f, 0.045f), new Vector3(0f, -0.020f, -0.43f), mat, color: darkGrip);
-            AddSafeBevelPart(parts, "PistolGrip", new Vector3(0.046f, 0.135f, 0.068f), new Vector3(0f, -0.110f, -0.08f), mat, rot: Quaternion.Euler(16f, 0f, 0f), color: darkGrip);
-            AddSafeBevelPart(parts, "CarryHandleStem", new Vector3(0.018f, 0.068f, 0.022f), new Vector3(0.036f, 0.082f, 0.26f), mat, rot: Quaternion.Euler(-22f, 0f, 0f), color: steel);
-            AddSafeBevelPart(parts, "CarryHandleGrip", new Vector3(0.026f, 0.028f, 0.13f), new Vector3(0.038f, 0.114f, 0.20f), mat, rot: Quaternion.Euler(-8f, 0f, 0f), color: darkGrip);
+            AddSafeBevelPart(parts, "Receiver", new Vector3(0.118f, 0.142f, 0.46f), new Vector3(0f, -0.01f, 0.04f), mat, color: steel);
+            AddSafeBevelPart(parts, "FeedTrayCover", new Vector3(0.112f, 0.036f, 0.30f), new Vector3(0f, 0.072f, 0.06f), mat, color: steel);
+            AddSafeBevelPart(parts, "FeedTopRail", new Vector3(0.042f, 0.010f, 0.24f), new Vector3(0f, 0.094f, 0.05f), mat, color: darkGrip);
+            AddSafeBevelPart(parts, "RearIronSight", new Vector3(0.034f, 0.022f, 0.030f), new Vector3(0f, 0.106f, -0.06f), mat, color: darkGrip);
+            AddSafeBevelPart(parts, "CoolingShroud", new Vector3(0.102f, 0.060f, 0.38f), new Vector3(0f, 0.030f, 0.39f), mat, color: steel);
+            AddSafeBevelPart(parts, "RibbedHandguard", new Vector3(0.108f, 0.064f, 0.32f), new Vector3(0f, -0.026f, 0.36f), mat, color: darkGrip);
+            AddSafeBevelPart(parts, "GasBlock", new Vector3(0.046f, 0.044f, 0.20f), new Vector3(0f, 0.020f, 0.54f), mat, color: steel);
+            AddSafeBevelPart(parts, "FrontSightPost", new Vector3(0.026f, 0.038f, 0.028f), new Vector3(0f, 0.068f, 0.78f), mat, color: darkGrip);
+            parts.Add(MakeCyl("HeavyBarrel", 10, 0.028f, 0.58f, new Vector3(0f, 0.024f, 0.66f), mat, rot: fwdRot, color: steel));
+            parts.Add(MakeCyl("FlashHider", 8, 0.038f, 0.10f, new Vector3(0f, 0.024f, 0.95f), mat, rot: fwdRot, color: darkGrip));
+            AddSafeBevelPart(parts, "FeedChuteLip", new Vector3(0.102f, 0.048f, 0.110f), new Vector3(0.022f, -0.040f, 0.12f), mat, color: darkGrip);
+            AddSafeBevelPart(parts, "AmmoBeltBridge", new Vector3(0.064f, 0.028f, 0.088f), new Vector3(-0.068f, 0.022f, 0.12f), mat, color: coyote);
+            AddSafeBevelPart(parts, "BipodMountCollar", new Vector3(0.076f, 0.042f, 0.056f), new Vector3(0f, -0.015f, 0.55f), mat, color: darkGrip);
+            AddSafeBevelPart(parts, "BipodLegL", new Vector3(0.024f, 0.024f, 0.19f), new Vector3(-0.048f, -0.044f, 0.45f), mat, rot: Quaternion.Euler(6f, 0f, 0f), color: darkGrip);
+            AddSafeBevelPart(parts, "BipodLegR", new Vector3(0.024f, 0.024f, 0.19f), new Vector3(0.048f, -0.044f, 0.45f), mat, rot: Quaternion.Euler(6f, 0f, 0f), color: darkGrip);
+            AddSafeBevelPart(parts, "StockCollar", new Vector3(0.086f, 0.118f, 0.060f), new Vector3(0f, -0.010f, -0.18f), mat, color: darkGrip);
+            parts.Add(MakeCyl("ParaStrutTop", 8, 0.016f, 0.27f, new Vector3(0f, 0.028f, -0.30f), mat, rot: fwdRot, color: steel));
+            parts.Add(MakeCyl("ParaStrutBot", 8, 0.016f, 0.27f, new Vector3(0f, -0.048f, -0.30f), mat, rot: fwdRot, color: steel));
+            AddSafeBevelPart(parts, "ButtPad", new Vector3(0.074f, 0.148f, 0.048f), new Vector3(0f, -0.020f, -0.43f), mat, color: darkGrip);
+            AddSafeBevelPart(parts, "PistolGrip", new Vector3(0.054f, 0.130f, 0.072f), new Vector3(0f, -0.108f, -0.08f), mat, rot: Quaternion.Euler(16f, 0f, 0f), color: darkGrip);
+            AddSafeBevelPart(parts, "CarryHandleStem", new Vector3(0.022f, 0.064f, 0.024f), new Vector3(0.042f, 0.082f, 0.26f), mat, rot: Quaternion.Euler(-22f, 0f, 0f), color: steel);
+            AddSafeBevelPart(parts, "CarryHandleGrip", new Vector3(0.032f, 0.028f, 0.135f), new Vector3(0.044f, 0.112f, 0.20f), mat, rot: Quaternion.Euler(-8f, 0f, 0f), color: darkGrip);
         }
 
         private static void BuildM32Parts(List<ProBuilderMesh> parts, Material mat)
         {
             var matte = new Color(0.76f, 0.80f, 0.84f, 1f);
             var grip = new Color(0.52f, 0.55f, 0.58f, 1f);
+            var coyote = new Color(0.92f, 0.80f, 0.58f, 1f);
             var fwdRot = Quaternion.Euler(90f, 0f, 0f);
 
-            AddSafeBevelPart(parts, "TopBridgeFrame", new Vector3(0.072f, 0.048f, 0.34f), new Vector3(0f, 0.108f, 0.06f), mat, color: matte);
-            parts.Add(MakeCyl("DrumHubRing", 12, 0.104f, 0.032f, new Vector3(0f, 0.015f, 0.13f), mat, rot: fwdRot, color: grip));
-            parts.Add(MakeCyl("DrumCenterPin", 8, 0.024f, 0.22f, new Vector3(0f, 0.015f, 0.06f), mat, rot: fwdRot, color: matte));
-            AddSafeBevelPart(parts, "RearQuadrantIron", new Vector3(0.030f, 0.022f, 0.032f), new Vector3(0f, 0.140f, -0.05f), mat, color: grip);
-            AddSafeBevelPart(parts, "FrontLeafIron", new Vector3(0.016f, 0.022f, 0.018f), new Vector3(0f, 0.140f, 0.20f), mat, color: grip);
-            parts.Add(MakeCyl("LaunchBarrel", 12, 0.044f, 0.38f, new Vector3(0f, 0.032f, 0.36f), mat, rot: fwdRot, color: matte));
-            parts.Add(MakeCyl("MuzzleCrown", 12, 0.054f, 0.045f, new Vector3(0f, 0.032f, 0.54f), mat, rot: fwdRot, color: grip));
-            AddSafeBevelPart(parts, "QuadRailShroud", new Vector3(0.105f, 0.095f, 0.24f), new Vector3(0f, 0.025f, 0.31f), mat, color: matte);
-            parts.Add(MakeCyl("ForegripVertical", 8, 0.024f, 0.145f, new Vector3(0f, -0.095f, 0.31f), mat, color: grip));
-            AddSafeBevelPart(parts, "RearFrameBlock", new Vector3(0.068f, 0.115f, 0.14f), new Vector3(0f, -0.005f, -0.09f), mat, color: matte);
-            AddSafeBevelPart(parts, "PistolGrip", new Vector3(0.045f, 0.135f, 0.065f), new Vector3(0f, -0.10f, -0.11f), mat, rot: Quaternion.Euler(15f, 0f, 0f), color: grip);
-            AddSafeBevelPart(parts, "TubeStock", new Vector3(0.048f, 0.055f, 0.26f), new Vector3(0f, 0.015f, -0.26f), mat, color: grip);
-            AddSafeBevelPart(parts, "ButtPlate", new Vector3(0.056f, 0.155f, 0.045f), new Vector3(0f, -0.020f, -0.39f), mat, color: grip);
+            AddSafeBevelPart(parts, "TopBridgeFrame", new Vector3(0.094f, 0.052f, 0.36f), new Vector3(0f, 0.108f, 0.06f), mat, color: matte);
+            parts.Add(MakeCyl("DrumHubRing", 12, 0.118f, 0.036f, new Vector3(0f, 0.015f, 0.13f), mat, rot: fwdRot, color: grip));
+            parts.Add(MakeCyl("DrumCenterPin", 8, 0.030f, 0.24f, new Vector3(0f, 0.015f, 0.06f), mat, rot: fwdRot, color: matte));
+            AddSafeBevelPart(parts, "RearQuadrantIron", new Vector3(0.034f, 0.022f, 0.034f), new Vector3(0f, 0.142f, -0.05f), mat, color: grip);
+            AddSafeBevelPart(parts, "FrontLeafIron", new Vector3(0.020f, 0.022f, 0.020f), new Vector3(0f, 0.142f, 0.20f), mat, color: grip);
+            parts.Add(MakeCyl("LaunchBarrel", 12, 0.052f, 0.40f, new Vector3(0f, 0.032f, 0.36f), mat, rot: fwdRot, color: matte));
+            parts.Add(MakeCyl("MuzzleCrown", 12, 0.062f, 0.052f, new Vector3(0f, 0.032f, 0.545f), mat, rot: fwdRot, color: grip));
+            AddSafeBevelPart(parts, "QuadRailShroud", new Vector3(0.126f, 0.110f, 0.26f), new Vector3(0f, 0.025f, 0.31f), mat, color: matte);
+            AddSafeBevelPart(parts, "RailPanelL", new Vector3(0.016f, 0.044f, 0.20f), new Vector3(-0.068f, 0.025f, 0.31f), mat, color: coyote);
+            AddSafeBevelPart(parts, "RailPanelR", new Vector3(0.016f, 0.044f, 0.20f), new Vector3(0.068f, 0.025f, 0.31f), mat, color: coyote);
+            parts.Add(MakeCyl("ForegripVertical", 8, 0.028f, 0.150f, new Vector3(0f, -0.095f, 0.31f), mat, color: grip));
+            AddSafeBevelPart(parts, "RearFrameBlock", new Vector3(0.084f, 0.122f, 0.15f), new Vector3(0f, -0.005f, -0.09f), mat, color: matte);
+            AddSafeBevelPart(parts, "PistolGrip", new Vector3(0.052f, 0.135f, 0.070f), new Vector3(0f, -0.10f, -0.11f), mat, rot: Quaternion.Euler(15f, 0f, 0f), color: grip);
+            AddSafeBevelPart(parts, "TubeStock", new Vector3(0.058f, 0.062f, 0.26f), new Vector3(0f, 0.015f, -0.26f), mat, color: grip);
+            AddSafeBevelPart(parts, "ButtPlate", new Vector3(0.068f, 0.160f, 0.048f), new Vector3(0f, -0.020f, -0.39f), mat, color: grip);
         }
 
         private static void BuildPulseRifleParts(List<ProBuilderMesh> parts, Material mat)
         {
             var steel = new Color(0.84f, 0.88f, 0.92f, 1f);
-            var olive = new Color(0.68f, 0.78f, 0.56f, 1f);
             var coyote = new Color(0.92f, 0.80f, 0.58f, 1f);
             var darkGrip = new Color(0.52f, 0.55f, 0.58f, 1f);
             var fwdRot = Quaternion.Euler(90f, 0f, 0f);
 
-            AddSafeBevelPart(parts, "UpperReceiver", new Vector3(0.062f, 0.066f, 0.27f), new Vector3(0f, 0.026f, 0.01f), mat, color: olive);
-            AddSafeBevelPart(parts, "LowerReceiver", new Vector3(0.058f, 0.052f, 0.24f), new Vector3(0f, -0.024f, 0.02f), mat, color: olive);
-            AddSafeBevelPart(parts, "MagwellCollar", new Vector3(0.064f, 0.036f, 0.105f), new Vector3(0f, -0.044f, 0.080f), mat, color: darkGrip);
-            AddSafeBevelPart(parts, "TopRail", new Vector3(0.034f, 0.012f, 0.54f), new Vector3(0f, 0.062f, 0.14f), mat, color: darkGrip);
-            AddSafeBevelPart(parts, "RearFlipIron", new Vector3(0.028f, 0.032f, 0.026f), new Vector3(0f, 0.084f, -0.09f), mat, color: darkGrip);
-            AddSafeBevelPart(parts, "FrontFlipPost", new Vector3(0.022f, 0.034f, 0.024f), new Vector3(0f, 0.085f, 0.42f), mat, color: darkGrip);
-            AddSafeBevelPart(parts, "MLokHandguard", new Vector3(0.064f, 0.072f, 0.32f), new Vector3(0f, 0.022f, 0.30f), mat, color: olive);
-            AddSafeBevelPart(parts, "AngledForegrip", new Vector3(0.042f, 0.032f, 0.13f), new Vector3(0f, -0.024f, 0.26f), mat, color: coyote);
-            parts.Add(MakeCyl("CarbineBarrel", 10, 0.018f, 0.36f, new Vector3(0f, 0.031f, 0.62f), mat, rot: fwdRot, color: steel));
-            parts.Add(MakeCyl("GasBlock", 8, 0.024f, 0.048f, new Vector3(0f, 0.034f, 0.47f), mat, rot: fwdRot, color: darkGrip));
-            parts.Add(MakeCyl("BirdcageHider", 8, 0.023f, 0.075f, new Vector3(0f, 0.031f, 0.818f), mat, rot: fwdRot, color: darkGrip));
-            parts.Add(MakeCyl("BufferTube", 10, 0.024f, 0.24f, new Vector3(0f, 0.024f, -0.22f), mat, rot: fwdRot, color: darkGrip));
-            AddSafeBevelPart(parts, "SopmodStock", new Vector3(0.056f, 0.135f, 0.23f), new Vector3(0f, -0.008f, -0.32f), mat, color: coyote);
-            AddSafeBevelPart(parts, "ButtPad", new Vector3(0.060f, 0.145f, 0.032f), new Vector3(0f, -0.012f, -0.44f), mat, color: darkGrip);
-            AddSafeBevelPart(parts, "PistolGrip", new Vector3(0.044f, 0.125f, 0.062f), new Vector3(0f, -0.088f, -0.050f), mat, rot: Quaternion.Euler(18f, 0f, 0f), color: coyote);
+            AddSafeBevelPart(parts, "UpperReceiver", new Vector3(0.082f, 0.072f, 0.29f), new Vector3(0f, 0.028f, 0.01f), mat, color: steel);
+            AddSafeBevelPart(parts, "LowerReceiver", new Vector3(0.076f, 0.056f, 0.26f), new Vector3(0f, -0.024f, 0.02f), mat, color: steel);
+            AddSafeBevelPart(parts, "MagwellCollar", new Vector3(0.084f, 0.044f, 0.115f), new Vector3(0f, -0.044f, 0.082f), mat, color: darkGrip);
+            AddSafeBevelPart(parts, "BrassDeflector", new Vector3(0.022f, 0.036f, 0.048f), new Vector3(0.046f, 0.030f, -0.02f), mat, color: darkGrip);
+            AddSafeBevelPart(parts, "ChargingHandleT", new Vector3(0.072f, 0.018f, 0.028f), new Vector3(0f, 0.056f, -0.14f), mat, color: darkGrip);
+            AddSafeBevelPart(parts, "TopRail", new Vector3(0.044f, 0.014f, 0.56f), new Vector3(0f, 0.068f, 0.14f), mat, color: darkGrip);
+            AddSafeBevelPart(parts, "Peq15LaserBox", new Vector3(0.056f, 0.024f, 0.095f), new Vector3(0f, 0.084f, 0.38f), mat, color: coyote);
+            AddSafeBevelPart(parts, "RearFlipIron", new Vector3(0.034f, 0.032f, 0.028f), new Vector3(0f, 0.090f, -0.09f), mat, color: darkGrip);
+            AddSafeBevelPart(parts, "FrontFlipPost", new Vector3(0.028f, 0.032f, 0.026f), new Vector3(0f, 0.090f, 0.45f), mat, color: darkGrip);
+            AddSafeBevelPart(parts, "QuadRailHandguard", new Vector3(0.086f, 0.080f, 0.34f), new Vector3(0f, 0.024f, 0.31f), mat, color: darkGrip);
+            AddSafeBevelPart(parts, "RailCoverL", new Vector3(0.016f, 0.036f, 0.24f), new Vector3(-0.048f, 0.024f, 0.30f), mat, color: coyote);
+            AddSafeBevelPart(parts, "RailCoverR", new Vector3(0.016f, 0.036f, 0.24f), new Vector3(0.048f, 0.024f, 0.30f), mat, color: coyote);
+            AddSafeBevelPart(parts, "AngledForegrip", new Vector3(0.050f, 0.036f, 0.14f), new Vector3(0f, -0.026f, 0.26f), mat, color: coyote);
+            parts.Add(MakeCyl("CarbineBarrel", 10, 0.023f, 0.36f, new Vector3(0f, 0.031f, 0.62f), mat, rot: fwdRot, color: steel));
+            parts.Add(MakeCyl("GasBlock", 8, 0.030f, 0.052f, new Vector3(0f, 0.034f, 0.48f), mat, rot: fwdRot, color: darkGrip));
+            AddSafeBevelPart(parts, "MuzzleCompensator", new Vector3(0.038f, 0.036f, 0.085f), new Vector3(0f, 0.031f, 0.82f), mat, color: darkGrip);
+            parts.Add(MakeCyl("BufferTube", 10, 0.029f, 0.25f, new Vector3(0f, 0.024f, -0.22f), mat, rot: fwdRot, color: darkGrip));
+            AddSafeBevelPart(parts, "SopmodStock", new Vector3(0.078f, 0.142f, 0.25f), new Vector3(0f, -0.008f, -0.32f), mat, color: coyote);
+            AddSafeBevelPart(parts, "ButtPad", new Vector3(0.082f, 0.150f, 0.034f), new Vector3(0f, -0.012f, -0.45f), mat, color: darkGrip);
+            AddSafeBevelPart(parts, "PistolGrip", new Vector3(0.052f, 0.128f, 0.068f), new Vector3(0f, -0.088f, -0.050f), mat, rot: Quaternion.Euler(18f, 0f, 0f), color: darkGrip);
         }
 
         private static void BuildM16A4Parts(List<ProBuilderMesh> parts, Material mat)
@@ -715,19 +1054,21 @@ namespace Editor
             var darkGrip = new Color(0.50f, 0.53f, 0.56f, 1f);
             var fwdRot = Quaternion.Euler(90f, 0f, 0f);
 
-            AddSafeBevelPart(parts, "UpperReceiver", new Vector3(0.062f, 0.066f, 0.27f), new Vector3(0f, 0.026f, 0.01f), mat, color: darkMetal);
-            AddSafeBevelPart(parts, "LowerReceiver", new Vector3(0.058f, 0.052f, 0.24f), new Vector3(0f, -0.024f, 0.02f), mat, color: darkMetal);
-            AddSafeBevelPart(parts, "MagwellCollar", new Vector3(0.064f, 0.036f, 0.105f), new Vector3(0f, -0.044f, 0.080f), mat, color: darkGrip);
-            AddSafeBevelPart(parts, "TopRail", new Vector3(0.034f, 0.012f, 0.60f), new Vector3(0f, 0.062f, 0.20f), mat, color: darkGrip);
-            AddSafeBevelPart(parts, "CarryHandleArch", new Vector3(0.032f, 0.036f, 0.22f), new Vector3(0f, 0.092f, 0.00f), mat, color: darkMetal);
-            AddSafeBevelPart(parts, "FrontTrianglePost", new Vector3(0.024f, 0.046f, 0.040f), new Vector3(0f, 0.086f, 0.56f), mat, color: darkGrip);
-            AddSafeBevelPart(parts, "M5QuadRail", new Vector3(0.066f, 0.072f, 0.42f), new Vector3(0f, 0.022f, 0.34f), mat, color: darkGrip);
-            parts.Add(MakeCyl("VertForegrip", 8, 0.020f, 0.11f, new Vector3(0f, -0.052f, 0.25f), mat, color: darkGrip));
-            parts.Add(MakeCyl("M16LongBarrel", 10, 0.018f, 0.46f, new Vector3(0f, 0.031f, 0.72f), mat, rot: fwdRot, color: steel));
-            parts.Add(MakeCyl("BirdcageHider", 8, 0.023f, 0.075f, new Vector3(0f, 0.031f, 0.96f), mat, rot: fwdRot, color: darkGrip));
-            AddSafeBevelPart(parts, "A2FixedStock", new Vector3(0.054f, 0.125f, 0.35f), new Vector3(0f, -0.010f, -0.26f), mat, color: darkGrip);
-            AddSafeBevelPart(parts, "ButtPad", new Vector3(0.058f, 0.142f, 0.030f), new Vector3(0f, -0.014f, -0.44f), mat, color: darkMetal);
-            AddSafeBevelPart(parts, "PistolGrip", new Vector3(0.044f, 0.125f, 0.062f), new Vector3(0f, -0.088f, -0.050f), mat, rot: Quaternion.Euler(18f, 0f, 0f), color: darkGrip);
+            AddSafeBevelPart(parts, "UpperReceiver", new Vector3(0.082f, 0.072f, 0.29f), new Vector3(0f, 0.026f, 0.01f), mat, color: steel);
+            AddSafeBevelPart(parts, "LowerReceiver", new Vector3(0.076f, 0.056f, 0.26f), new Vector3(0f, -0.024f, 0.02f), mat, color: darkMetal);
+            AddSafeBevelPart(parts, "MagwellCollar", new Vector3(0.084f, 0.044f, 0.115f), new Vector3(0f, -0.044f, 0.082f), mat, color: darkGrip);
+            AddSafeBevelPart(parts, "TopRail", new Vector3(0.044f, 0.014f, 0.62f), new Vector3(0f, 0.064f, 0.20f), mat, color: darkGrip);
+            AddSafeBevelPart(parts, "CarryHandleRearPost", new Vector3(0.040f, 0.036f, 0.042f), new Vector3(0f, 0.086f, -0.08f), mat, color: darkMetal);
+            AddSafeBevelPart(parts, "CarryHandleFrontPost", new Vector3(0.040f, 0.036f, 0.042f), new Vector3(0f, 0.086f, 0.08f), mat, color: darkMetal);
+            AddSafeBevelPart(parts, "CarryHandleTopBar", new Vector3(0.040f, 0.024f, 0.22f), new Vector3(0f, 0.106f, 0.00f), mat, color: darkMetal);
+            AddSafeBevelPart(parts, "FrontTrianglePost", new Vector3(0.030f, 0.046f, 0.044f), new Vector3(0f, 0.088f, 0.58f), mat, color: darkGrip);
+            AddSafeBevelPart(parts, "M5QuadRail", new Vector3(0.086f, 0.080f, 0.44f), new Vector3(0f, 0.022f, 0.34f), mat, color: darkGrip);
+            parts.Add(MakeCyl("VertForegrip", 8, 0.024f, 0.115f, new Vector3(0f, -0.054f, 0.25f), mat, color: darkGrip));
+            parts.Add(MakeCyl("M16LongBarrel", 10, 0.023f, 0.48f, new Vector3(0f, 0.031f, 0.72f), mat, rot: fwdRot, color: steel));
+            parts.Add(MakeCyl("BirdcageHider", 8, 0.029f, 0.085f, new Vector3(0f, 0.031f, 0.96f), mat, rot: fwdRot, color: darkGrip));
+            AddSafeBevelPart(parts, "A2FixedStock", new Vector3(0.074f, 0.136f, 0.37f), new Vector3(0f, -0.010f, -0.26f), mat, color: darkGrip);
+            AddSafeBevelPart(parts, "ButtPad", new Vector3(0.078f, 0.148f, 0.034f), new Vector3(0f, -0.014f, -0.45f), mat, color: darkMetal);
+            AddSafeBevelPart(parts, "PistolGrip", new Vector3(0.052f, 0.128f, 0.068f), new Vector3(0f, -0.088f, -0.050f), mat, rot: Quaternion.Euler(18f, 0f, 0f), color: darkGrip);
         }
 
         private static void BuildXm25Parts(List<ProBuilderMesh> parts, Material mat)
@@ -737,71 +1078,75 @@ namespace Editor
             var steel = new Color(0.82f, 0.86f, 0.90f, 1f);
             var fwdRot = Quaternion.Euler(90f, 0f, 0f);
 
-            AddSafeBevelPart(parts, "BullpupChassis", new Vector3(0.076f, 0.098f, 0.54f), new Vector3(0f, 0.018f, 0.08f), mat, color: oliveChassis);
-            AddSafeBevelPart(parts, "RearReceiverBlock", new Vector3(0.070f, 0.118f, 0.24f), new Vector3(0f, -0.012f, -0.24f), mat, color: oliveChassis);
-            AddSafeBevelPart(parts, "RearMagwell", new Vector3(0.064f, 0.036f, 0.115f), new Vector3(0f, -0.062f, -0.145f), mat, color: darkTrim);
-            AddSafeBevelPart(parts, "ButtPad", new Vector3(0.066f, 0.145f, 0.036f), new Vector3(0f, -0.018f, -0.37f), mat, color: darkTrim);
-            AddSafeBevelPart(parts, "LaserBridge", new Vector3(0.044f, 0.036f, 0.24f), new Vector3(0f, 0.084f, 0.14f), mat, color: darkTrim);
-            AddSafeBevelPart(parts, "RangefinderHood", new Vector3(0.038f, 0.024f, 0.060f), new Vector3(0f, 0.092f, 0.28f), mat, color: oliveChassis);
-            parts.Add(MakeCyl("SmartBarrel25mm", 12, 0.026f, 0.36f, new Vector3(0f, 0.024f, 0.50f), mat, rot: fwdRot, color: steel));
-            parts.Add(MakeCyl("AirburstCollar", 12, 0.033f, 0.065f, new Vector3(0f, 0.024f, 0.68f), mat, rot: fwdRot, color: darkTrim));
-            AddSafeBevelPart(parts, "TriggerGrip", new Vector3(0.044f, 0.125f, 0.062f), new Vector3(0f, -0.084f, 0.038f), mat, rot: Quaternion.Euler(14f, 0f, 0f), color: darkTrim);
-            AddSafeBevelPart(parts, "ForendGrip", new Vector3(0.056f, 0.054f, 0.18f), new Vector3(0f, -0.044f, 0.26f), mat, color: darkTrim);
+            AddSafeBevelPart(parts, "BullpupChassis", new Vector3(0.104f, 0.108f, 0.56f), new Vector3(0f, 0.018f, 0.08f), mat, color: oliveChassis);
+            AddSafeBevelPart(parts, "RearReceiverBlock", new Vector3(0.096f, 0.126f, 0.26f), new Vector3(0f, -0.012f, -0.24f), mat, color: oliveChassis);
+            AddSafeBevelPart(parts, "RearMagwell", new Vector3(0.084f, 0.042f, 0.125f), new Vector3(0f, -0.062f, -0.145f), mat, color: darkTrim);
+            AddSafeBevelPart(parts, "ButtPad", new Vector3(0.086f, 0.150f, 0.040f), new Vector3(0f, -0.018f, -0.37f), mat, color: darkTrim);
+            AddSafeBevelPart(parts, "LaserBridge", new Vector3(0.062f, 0.038f, 0.26f), new Vector3(0f, 0.086f, 0.14f), mat, color: darkTrim);
+            AddSafeBevelPart(parts, "RangefinderHood", new Vector3(0.056f, 0.028f, 0.085f), new Vector3(0f, 0.098f, 0.28f), mat, color: oliveChassis);
+            parts.Add(MakeCyl("SmartBarrel25mm", 12, 0.032f, 0.38f, new Vector3(0f, 0.024f, 0.50f), mat, rot: fwdRot, color: steel));
+            parts.Add(MakeCyl("AirburstCollar", 12, 0.041f, 0.075f, new Vector3(0f, 0.024f, 0.68f), mat, rot: fwdRot, color: darkTrim));
+            AddSafeBevelPart(parts, "TriggerGrip", new Vector3(0.052f, 0.128f, 0.068f), new Vector3(0f, -0.084f, 0.038f), mat, rot: Quaternion.Euler(14f, 0f, 0f), color: darkTrim);
+            AddSafeBevelPart(parts, "ForendGrip", new Vector3(0.072f, 0.060f, 0.19f), new Vector3(0f, -0.044f, 0.26f), mat, color: darkTrim);
         }
 
         private static void BuildShotgunParts(List<ProBuilderMesh> parts, Material mat)
         {
             var steel = new Color(0.84f, 0.88f, 0.92f, 1f);
-            var matte = new Color(0.68f, 0.72f, 0.76f, 1f);
             var darkPoly = new Color(0.50f, 0.53f, 0.56f, 1f);
             var fwdRot = Quaternion.Euler(90f, 0f, 0f);
 
-            AddSafeBevelPart(parts, "ShotgunReceiver", new Vector3(0.060f, 0.088f, 0.28f), new Vector3(0f, 0.012f, 0.01f), mat, color: matte);
-            AddSafeBevelPart(parts, "TopRail", new Vector3(0.030f, 0.010f, 0.18f), new Vector3(0f, 0.062f, 0.01f), mat, color: darkPoly);
-            AddSafeBevelPart(parts, "GhostRingRear", new Vector3(0.026f, 0.026f, 0.024f), new Vector3(0f, 0.080f, -0.06f), mat, color: darkPoly);
-            AddSafeBevelPart(parts, "FrontBeadRamp", new Vector3(0.018f, 0.026f, 0.024f), new Vector3(0f, 0.070f, 0.72f), mat, color: darkPoly);
-            parts.Add(MakeCyl("ShotgunBarrel", 10, 0.021f, 0.62f, new Vector3(0f, 0.041f, 0.44f), mat, rot: fwdRot, color: steel));
-            parts.Add(MakeCyl("TubeMagazine", 10, 0.019f, 0.56f, new Vector3(0f, -0.002f, 0.42f), mat, rot: fwdRot, color: matte));
-            AddSafeBevelPart(parts, "TubeClamp", new Vector3(0.044f, 0.068f, 0.030f), new Vector3(0f, 0.018f, 0.65f), mat, color: darkPoly);
-            AddSafeBevelPart(parts, "PumpForend", new Vector3(0.056f, 0.056f, 0.22f), new Vector3(0f, -0.014f, 0.27f), mat, color: darkPoly);
-            AddSafeBevelPart(parts, "SideShellCarrier", new Vector3(0.022f, 0.048f, 0.145f), new Vector3(-0.036f, 0.012f, 0.02f), mat, color: darkPoly);
+            AddSafeBevelPart(parts, "ShotgunReceiver", new Vector3(0.078f, 0.094f, 0.30f), new Vector3(0f, 0.012f, 0.01f), mat, color: steel);
+            AddSafeBevelPart(parts, "TopRail", new Vector3(0.038f, 0.012f, 0.19f), new Vector3(0f, 0.062f, 0.01f), mat, color: darkPoly);
+            AddSafeBevelPart(parts, "GhostRingRear", new Vector3(0.032f, 0.026f, 0.026f), new Vector3(0f, 0.080f, -0.06f), mat, color: darkPoly);
+            AddSafeBevelPart(parts, "FrontBeadRamp", new Vector3(0.024f, 0.026f, 0.026f), new Vector3(0f, 0.072f, 0.72f), mat, color: darkPoly);
+            parts.Add(MakeCyl("ShotgunBarrel", 10, 0.026f, 0.64f, new Vector3(0f, 0.041f, 0.44f), mat, rot: fwdRot, color: steel));
+            AddSafeBevelPart(parts, "HeatShieldShroud", new Vector3(0.064f, 0.042f, 0.34f), new Vector3(0f, 0.045f, 0.40f), mat, color: darkPoly);
+            parts.Add(MakeCyl("TubeMagazine", 10, 0.024f, 0.58f, new Vector3(0f, -0.002f, 0.42f), mat, rot: fwdRot, color: steel));
+            AddSafeBevelPart(parts, "TubeClamp", new Vector3(0.056f, 0.072f, 0.034f), new Vector3(0f, 0.018f, 0.65f), mat, color: darkPoly);
+            parts.Add(MakeCyl("BreacherChoke", 10, 0.032f, 0.065f, new Vector3(0f, 0.041f, 0.77f), mat, rot: fwdRot, color: darkPoly));
+            AddSafeBevelPart(parts, "PumpForend", new Vector3(0.078f, 0.068f, 0.24f), new Vector3(0f, -0.014f, 0.27f), mat, color: darkPoly);
+            AddSafeBevelPart(parts, "SideShellCarrier", new Vector3(0.026f, 0.052f, 0.155f), new Vector3(-0.046f, 0.012f, 0.02f), mat, color: darkPoly);
             var redShell = new Color(0.92f, 0.34f, 0.28f, 1f);
             for (var s = 0; s < 5; s++)
             {
-                parts.Add(MakeCyl("SideShell_" + s, 8, 0.0115f, 0.066f, new Vector3(-0.044f, 0.016f, -0.032f + s * 0.026f), mat, color: redShell));
+                parts.Add(MakeCyl("SideShell_" + s, 8, 0.014f, 0.070f, new Vector3(-0.056f, 0.016f, -0.032f + s * 0.026f), mat, color: redShell));
             }
-            AddSafeBevelPart(parts, "PistolGrip", new Vector3(0.044f, 0.125f, 0.060f), new Vector3(0f, -0.085f, -0.082f), mat, rot: Quaternion.Euler(20f, 0f, 0f), color: darkPoly);
-            AddSafeBevelPart(parts, "MesaStock", new Vector3(0.052f, 0.120f, 0.26f), new Vector3(0f, -0.022f, -0.25f), mat, color: darkPoly);
-            AddSafeBevelPart(parts, "RecoilPad", new Vector3(0.056f, 0.135f, 0.034f), new Vector3(0f, -0.028f, -0.39f), mat, color: matte);
+            AddSafeBevelPart(parts, "PistolGrip", new Vector3(0.052f, 0.128f, 0.066f), new Vector3(0f, -0.085f, -0.082f), mat, rot: Quaternion.Euler(20f, 0f, 0f), color: darkPoly);
+            AddSafeBevelPart(parts, "MesaStock", new Vector3(0.068f, 0.128f, 0.27f), new Vector3(0f, -0.022f, -0.25f), mat, color: darkPoly);
+            AddSafeBevelPart(parts, "RecoilPad", new Vector3(0.072f, 0.140f, 0.038f), new Vector3(0f, -0.028f, -0.39f), mat, color: steel);
         }
 
         private static void BuildRailgunDmrParts(List<ProBuilderMesh> parts, Material mat)
         {
             var chassis = new Color(0.76f, 0.80f, 0.84f, 1f);
-            var steel = new Color(0.56f, 0.60f, 0.64f, 1f);
+            var steel = new Color(0.76f, 0.80f, 0.84f, 1f);
             var darkGrip = new Color(0.50f, 0.53f, 0.56f, 1f);
+            var coyote = new Color(0.92f, 0.80f, 0.58f, 1f);
             var fwdRot = Quaternion.Euler(90f, 0f, 0f);
 
-            AddSafeBevelPart(parts, "EbrReceiver", new Vector3(0.072f, 0.095f, 0.38f), new Vector3(0f, 0.008f, 0.02f), mat, color: chassis);
-            AddSafeBevelPart(parts, "EbrHandguard", new Vector3(0.068f, 0.072f, 0.34f), new Vector3(0f, 0.008f, 0.34f), mat, color: darkGrip);
-            AddSafeBevelPart(parts, "MagwellCollar", new Vector3(0.062f, 0.034f, 0.115f), new Vector3(0f, -0.044f, 0.085f), mat, color: steel);
-            parts.Add(MakeCyl("DmrBarrel", 10, 0.020f, 0.56f, new Vector3(0f, 0.030f, 0.72f), mat, rot: fwdRot, color: steel));
-            parts.Add(MakeCyl("GasCylinder", 8, 0.015f, 0.28f, new Vector3(0f, -0.006f, 0.58f), mat, rot: fwdRot, color: steel));
-            AddSafeBevelPart(parts, "FlashSuppressor", new Vector3(0.038f, 0.038f, 0.095f), new Vector3(0f, 0.030f, 1.00f), mat, color: darkGrip);
-            AddSafeBevelPart(parts, "BipodClamp", new Vector3(0.052f, 0.030f, 0.054f), new Vector3(0f, -0.032f, 0.48f), mat, color: darkGrip);
-            AddSafeBevelPart(parts, "BipodLegL", new Vector3(0.018f, 0.020f, 0.17f), new Vector3(-0.038f, -0.044f, 0.40f), mat, rot: Quaternion.Euler(8f, 0f, 0f), color: darkGrip);
-            AddSafeBevelPart(parts, "BipodLegR", new Vector3(0.018f, 0.020f, 0.17f), new Vector3(0.038f, -0.044f, 0.40f), mat, rot: Quaternion.Euler(8f, 0f, 0f), color: darkGrip);
-            AddSafeBevelPart(parts, "CantileverRail", new Vector3(0.038f, 0.016f, 0.30f), new Vector3(0f, 0.064f, 0.09f), mat, color: steel);
-            AddSafeBevelPart(parts, "ScopeRingRear", new Vector3(0.040f, 0.042f, 0.026f), new Vector3(0f, 0.086f, 0.00f), mat, color: darkGrip);
-            AddSafeBevelPart(parts, "ScopeRingFront", new Vector3(0.040f, 0.042f, 0.026f), new Vector3(0f, 0.086f, 0.17f), mat, color: darkGrip);
-            parts.Add(MakeCyl("DmrScopeTube", 10, 0.026f, 0.38f, new Vector3(0f, 0.114f, 0.09f), mat, rot: fwdRot, color: darkGrip));
-            parts.Add(MakeCyl("ScopeEyepiece", 10, 0.034f, 0.07f, new Vector3(0f, 0.114f, -0.09f), mat, rot: fwdRot, color: chassis));
-            parts.Add(MakeCyl("ScopeObjBell", 10, 0.042f, 0.085f, new Vector3(0f, 0.114f, 0.26f), mat, rot: fwdRot, color: chassis));
-            parts.Add(MakeCyl("StockStrutL", 8, 0.012f, 0.25f, new Vector3(-0.024f, 0.012f, -0.26f), mat, rot: fwdRot, color: steel));
-            parts.Add(MakeCyl("StockStrutR", 8, 0.012f, 0.25f, new Vector3(0.024f, 0.012f, -0.26f), mat, rot: fwdRot, color: steel));
-            AddSafeBevelPart(parts, "CheekRiser", new Vector3(0.050f, 0.042f, 0.15f), new Vector3(0f, 0.036f, -0.28f), mat, color: darkGrip);
-            AddSafeBevelPart(parts, "ButtPad", new Vector3(0.056f, 0.145f, 0.040f), new Vector3(0f, -0.025f, -0.40f), mat, color: darkGrip);
-            AddSafeBevelPart(parts, "PistolGrip", new Vector3(0.042f, 0.120f, 0.058f), new Vector3(0f, -0.086f, -0.080f), mat, rot: Quaternion.Euler(17f, 0f, 0f), color: darkGrip);
+            AddSafeBevelPart(parts, "EbrReceiver", new Vector3(0.090f, 0.102f, 0.40f), new Vector3(0f, 0.008f, 0.02f), mat, color: chassis);
+            AddSafeBevelPart(parts, "EbrHandguard", new Vector3(0.088f, 0.082f, 0.36f), new Vector3(0f, 0.008f, 0.34f), mat, color: darkGrip);
+            AddSafeBevelPart(parts, "MagwellCollar", new Vector3(0.078f, 0.038f, 0.120f), new Vector3(0f, -0.044f, 0.085f), mat, color: steel);
+            AddSafeBevelPart(parts, "OperatingRodHandle", new Vector3(0.034f, 0.020f, 0.032f), new Vector3(0.052f, 0.032f, 0.06f), mat, color: darkGrip);
+            parts.Add(MakeCyl("DmrBarrel", 10, 0.025f, 0.58f, new Vector3(0f, 0.030f, 0.72f), mat, rot: fwdRot, color: steel));
+            parts.Add(MakeCyl("GasCylinder", 8, 0.019f, 0.28f, new Vector3(0f, -0.006f, 0.58f), mat, rot: fwdRot, color: steel));
+            AddSafeBevelPart(parts, "FlashSuppressor", new Vector3(0.048f, 0.044f, 0.110f), new Vector3(0f, 0.030f, 1.01f), mat, color: darkGrip);
+            AddSafeBevelPart(parts, "BipodClamp", new Vector3(0.064f, 0.034f, 0.060f), new Vector3(0f, -0.032f, 0.48f), mat, color: darkGrip);
+            AddSafeBevelPart(parts, "BipodLegL", new Vector3(0.022f, 0.022f, 0.18f), new Vector3(-0.044f, -0.044f, 0.40f), mat, rot: Quaternion.Euler(8f, 0f, 0f), color: darkGrip);
+            AddSafeBevelPart(parts, "BipodLegR", new Vector3(0.022f, 0.022f, 0.18f), new Vector3(0.044f, -0.044f, 0.40f), mat, rot: Quaternion.Euler(8f, 0f, 0f), color: darkGrip);
+            AddSafeBevelPart(parts, "CantileverRail", new Vector3(0.048f, 0.018f, 0.32f), new Vector3(0f, 0.066f, 0.09f), mat, color: steel);
+            AddSafeBevelPart(parts, "ScopeRingRear", new Vector3(0.052f, 0.046f, 0.030f), new Vector3(0f, 0.088f, 0.00f), mat, color: darkGrip);
+            AddSafeBevelPart(parts, "ScopeRingFront", new Vector3(0.052f, 0.046f, 0.030f), new Vector3(0f, 0.088f, 0.17f), mat, color: darkGrip);
+            parts.Add(MakeCyl("DmrScopeTube", 10, 0.032f, 0.40f, new Vector3(0f, 0.118f, 0.09f), mat, rot: fwdRot, color: darkGrip));
+            parts.Add(MakeCyl("ScopeEyepiece", 10, 0.042f, 0.08f, new Vector3(0f, 0.118f, -0.09f), mat, rot: fwdRot, color: chassis));
+            parts.Add(MakeCyl("ScopeObjBell", 10, 0.050f, 0.095f, new Vector3(0f, 0.118f, 0.26f), mat, rot: fwdRot, color: chassis));
+            AddSafeBevelPart(parts, "ScopeTurretTop", new Vector3(0.026f, 0.022f, 0.026f), new Vector3(0f, 0.152f, 0.09f), mat, color: darkGrip);
+            parts.Add(MakeCyl("StockStrutL", 8, 0.016f, 0.25f, new Vector3(-0.030f, 0.012f, -0.26f), mat, rot: fwdRot, color: steel));
+            parts.Add(MakeCyl("StockStrutR", 8, 0.016f, 0.25f, new Vector3(0.030f, 0.012f, -0.26f), mat, rot: fwdRot, color: steel));
+            AddSafeBevelPart(parts, "CheekRiser", new Vector3(0.068f, 0.046f, 0.16f), new Vector3(0f, 0.036f, -0.28f), mat, color: coyote);
+            AddSafeBevelPart(parts, "ButtPad", new Vector3(0.072f, 0.148f, 0.044f), new Vector3(0f, -0.025f, -0.40f), mat, color: darkGrip);
+            AddSafeBevelPart(parts, "PistolGrip", new Vector3(0.050f, 0.122f, 0.064f), new Vector3(0f, -0.086f, -0.080f), mat, rot: Quaternion.Euler(17f, 0f, 0f), color: darkGrip);
         }
 
         private static void BuildRpg7LauncherParts(List<ProBuilderMesh> parts, Material mat)
@@ -811,58 +1156,61 @@ namespace Editor
             var darkGrip = new Color(0.50f, 0.53f, 0.56f, 1f);
             var fwdRot = Quaternion.Euler(90f, 0f, 0f);
 
-            parts.Add(MakeCyl("LaunchTubeMain", 12, 0.038f, 0.96f, new Vector3(0f, 0.029f, -0.02f), mat, rot: fwdRot, color: tubeSteel));
-            parts.Add(MakeCyl("MuzzleCollar", 12, 0.045f, 0.045f, new Vector3(0f, 0.029f, 0.445f), mat, rot: fwdRot, color: darkGrip));
-            parts.Add(MakeCyl("VenturiThroat", 12, 0.032f, 0.12f, new Vector3(0f, 0.029f, -0.52f), mat, rot: fwdRot, color: darkGrip));
-            parts.Add(MakeCone("VenturiCone", 0.058f, 0.11f, 12, new Vector3(0f, 0.029f, -0.60f), mat, rot: Quaternion.Euler(-90f, 0f, 0f), color: tubeSteel));
-            parts.Add(MakeCyl("HeatShieldWrap", 10, 0.048f, 0.38f, new Vector3(0f, 0.029f, -0.04f), mat, rot: fwdRot, color: woodHeat));
-            AddSafeBevelPart(parts, "ForwardGrip", new Vector3(0.042f, 0.120f, 0.056f), new Vector3(0f, -0.068f, 0.160f), mat, rot: Quaternion.Euler(-6f, 0f, 0f), color: darkGrip);
-            AddSafeBevelPart(parts, "TriggerGrip", new Vector3(0.044f, 0.125f, 0.060f), new Vector3(0f, -0.072f, -0.040f), mat, rot: Quaternion.Euler(14f, 0f, 0f), color: darkGrip);
-            AddSafeBevelPart(parts, "TriggerBar", new Vector3(0.032f, 0.024f, 0.24f), new Vector3(0f, -0.015f, 0.06f), mat, color: tubeSteel);
-            AddSafeBevelPart(parts, "RearIronLeaf", new Vector3(0.024f, 0.034f, 0.022f), new Vector3(0f, 0.088f, 0.12f), mat, color: darkGrip);
-            AddSafeBevelPart(parts, "FrontIronBlade", new Vector3(0.018f, 0.034f, 0.020f), new Vector3(0f, 0.088f, 0.42f), mat, color: darkGrip);
+            parts.Add(MakeCyl("LaunchTubeMain", 12, 0.046f, 0.98f, new Vector3(0f, 0.029f, -0.02f), mat, rot: fwdRot, color: tubeSteel));
+            parts.Add(MakeCyl("MuzzleCollar", 12, 0.056f, 0.050f, new Vector3(0f, 0.029f, 0.445f), mat, rot: fwdRot, color: darkGrip));
+            parts.Add(MakeCyl("VenturiThroat", 12, 0.038f, 0.12f, new Vector3(0f, 0.029f, -0.52f), mat, rot: fwdRot, color: darkGrip));
+            parts.Add(MakeCone("VenturiCone", 0.072f, 0.13f, 12, new Vector3(0f, 0.029f, -0.60f), mat, rot: Quaternion.Euler(-90f, 0f, 0f), color: tubeSteel));
+            parts.Add(MakeCyl("HeatShieldWrap", 10, 0.058f, 0.40f, new Vector3(0f, 0.029f, -0.04f), mat, rot: fwdRot, color: woodHeat));
+            parts.Add(MakeCyl("ShieldClampFront", 10, 0.062f, 0.028f, new Vector3(0f, 0.029f, 0.16f), mat, rot: fwdRot, color: darkGrip));
+            parts.Add(MakeCyl("ShieldClampRear", 10, 0.062f, 0.028f, new Vector3(0f, 0.029f, -0.24f), mat, rot: fwdRot, color: darkGrip));
+            AddSafeBevelPart(parts, "ForwardGrip", new Vector3(0.050f, 0.122f, 0.062f), new Vector3(0f, -0.068f, 0.160f), mat, rot: Quaternion.Euler(-6f, 0f, 0f), color: darkGrip);
+            AddSafeBevelPart(parts, "TriggerGrip", new Vector3(0.052f, 0.126f, 0.066f), new Vector3(0f, -0.072f, -0.040f), mat, rot: Quaternion.Euler(14f, 0f, 0f), color: darkGrip);
+            AddSafeBevelPart(parts, "TriggerBar", new Vector3(0.040f, 0.028f, 0.24f), new Vector3(0f, -0.015f, 0.06f), mat, color: tubeSteel);
+            AddSafeBevelPart(parts, "Pgo7SideMount", new Vector3(0.036f, 0.056f, 0.14f), new Vector3(-0.058f, 0.040f, 0.02f), mat, color: darkGrip);
+            AddSafeBevelPart(parts, "RearIronLeaf", new Vector3(0.028f, 0.034f, 0.024f), new Vector3(0f, 0.092f, 0.12f), mat, color: darkGrip);
+            AddSafeBevelPart(parts, "FrontIronBlade", new Vector3(0.022f, 0.034f, 0.022f), new Vector3(0f, 0.092f, 0.42f), mat, color: darkGrip);
         }
 
         private static void BuildAn94Parts(List<ProBuilderMesh> parts, Material mat)
         {
-            var bodyDark = new Color(0.60f, 0.64f, 0.68f, 1f);
             var steel = new Color(0.78f, 0.82f, 0.86f, 1f);
             var darkTrim = new Color(0.48f, 0.51f, 0.55f, 1f);
             var fwdRot = Quaternion.Euler(90f, 0f, 0f);
 
-            AddSafeBevelPart(parts, "An94Receiver", new Vector3(0.064f, 0.095f, 0.30f), new Vector3(0f, 0.008f, 0.01f), mat, color: bodyDark);
-            AddSafeBevelPart(parts, "MagwellCollar", new Vector3(0.056f, 0.030f, 0.105f), new Vector3(0.006f, -0.045f, 0.082f), mat, color: darkTrim);
-            parts.Add(MakeCyl("DiopterRearSight", 8, 0.018f, 0.028f, new Vector3(0f, 0.068f, -0.09f), mat, color: darkTrim));
-            AddSafeBevelPart(parts, "FrontSightHood", new Vector3(0.022f, 0.030f, 0.024f), new Vector3(0f, 0.064f, 0.72f), mat, color: darkTrim);
-            AddSafeBevelPart(parts, "RibbedHandguard", new Vector3(0.060f, 0.078f, 0.32f), new Vector3(0f, 0.002f, 0.31f), mat, color: bodyDark);
-            parts.Add(MakeCyl("ReciprocatingBarrel", 10, 0.017f, 0.42f, new Vector3(0f, 0.026f, 0.66f), mat, rot: fwdRot, color: steel));
-            parts.Add(MakeCyl("LowerPulleyRod", 8, 0.014f, 0.32f, new Vector3(0f, -0.004f, 0.60f), mat, rot: fwdRot, color: steel));
-            AddSafeBevelPart(parts, "Figure8Brake", new Vector3(0.030f, 0.050f, 0.075f), new Vector3(0f, 0.020f, 0.870f), mat, color: steel);
-            AddSafeBevelPart(parts, "FoldingStock", new Vector3(0.052f, 0.108f, 0.30f), new Vector3(0f, -0.008f, -0.28f), mat, color: bodyDark);
-            AddSafeBevelPart(parts, "ButtPlate", new Vector3(0.056f, 0.130f, 0.030f), new Vector3(0f, -0.016f, -0.43f), mat, color: darkTrim);
-            AddSafeBevelPart(parts, "PistolGrip", new Vector3(0.042f, 0.118f, 0.056f), new Vector3(0f, -0.088f, -0.058f), mat, rot: Quaternion.Euler(14f, 0f, 0f), color: darkTrim);
+            AddSafeBevelPart(parts, "An94Receiver", new Vector3(0.082f, 0.098f, 0.32f), new Vector3(0f, 0.008f, 0.01f), mat, color: darkTrim);
+            AddSafeBevelPart(parts, "TopDustCover", new Vector3(0.070f, 0.022f, 0.26f), new Vector3(0f, 0.056f, 0.00f), mat, color: steel);
+            AddSafeBevelPart(parts, "ChargingHandle", new Vector3(0.032f, 0.020f, 0.030f), new Vector3(0.050f, 0.024f, 0.04f), mat, color: steel);
+            AddSafeBevelPart(parts, "MagwellCollar", new Vector3(0.072f, 0.034f, 0.115f), new Vector3(0.006f, -0.045f, 0.082f), mat, color: darkTrim);
+            parts.Add(MakeCyl("DiopterRearSight", 8, 0.022f, 0.026f, new Vector3(0f, 0.074f, -0.09f), mat, color: darkTrim));
+            AddSafeBevelPart(parts, "FrontSightHood", new Vector3(0.028f, 0.028f, 0.026f), new Vector3(0f, 0.070f, 0.72f), mat, color: darkTrim);
+            AddSafeBevelPart(parts, "RibbedHandguard", new Vector3(0.078f, 0.084f, 0.34f), new Vector3(0f, 0.002f, 0.31f), mat, color: darkTrim);
+            parts.Add(MakeCyl("ReciprocatingBarrel", 10, 0.022f, 0.42f, new Vector3(0f, 0.026f, 0.66f), mat, rot: fwdRot, color: steel));
+            parts.Add(MakeCyl("LowerPulleyRod", 8, 0.018f, 0.32f, new Vector3(0f, -0.004f, 0.60f), mat, rot: fwdRot, color: steel));
+            AddSafeBevelPart(parts, "Figure8Brake", new Vector3(0.042f, 0.062f, 0.090f), new Vector3(0f, 0.020f, 0.875f), mat, color: steel);
+            AddSafeBevelPart(parts, "FoldingStock", new Vector3(0.066f, 0.112f, 0.31f), new Vector3(0f, -0.008f, -0.28f), mat, color: darkTrim);
+            AddSafeBevelPart(parts, "ButtPlate", new Vector3(0.070f, 0.132f, 0.034f), new Vector3(0f, -0.016f, -0.43f), mat, color: steel);
+            AddSafeBevelPart(parts, "PistolGrip", new Vector3(0.050f, 0.120f, 0.064f), new Vector3(0f, -0.088f, -0.058f), mat, rot: Quaternion.Euler(14f, 0f, 0f), color: darkTrim);
         }
 
         private static void BuildVectorSmgParts(List<ProBuilderMesh> parts, Material mat)
         {
-            var body = new Color(0.66f, 0.70f, 0.75f, 1f);
+            var coyote = new Color(0.92f, 0.80f, 0.58f, 1f);
             var darkTrim = new Color(0.50f, 0.53f, 0.56f, 1f);
             var steel = new Color(0.84f, 0.88f, 0.92f, 1f);
             var fwdRot = Quaternion.Euler(90f, 0f, 0f);
 
-            AddSafeBevelPart(parts, "UpperReceiver", new Vector3(0.058f, 0.068f, 0.52f), new Vector3(0f, 0.034f, 0.16f), mat, color: body);
-            AddSafeBevelPart(parts, "SuperVHousing", new Vector3(0.056f, 0.135f, 0.24f), new Vector3(0f, -0.056f, 0.12f), mat, rot: Quaternion.Euler(-14f, 0f, 0f), color: darkTrim);
-            AddSafeBevelPart(parts, "TriggerWeb", new Vector3(0.044f, 0.044f, 0.16f), new Vector3(0f, -0.024f, -0.01f), mat, color: body);
-            AddSafeBevelPart(parts, "TopRail", new Vector3(0.034f, 0.012f, 0.48f), new Vector3(0f, 0.072f, 0.17f), mat, color: darkTrim);
-            AddSafeBevelPart(parts, "RearFlipIron", new Vector3(0.026f, 0.026f, 0.024f), new Vector3(0f, 0.090f, -0.04f), mat, color: darkTrim);
-            AddSafeBevelPart(parts, "FrontFlipIron", new Vector3(0.022f, 0.026f, 0.022f), new Vector3(0f, 0.090f, 0.36f), mat, color: darkTrim);
-            parts.Add(MakeCyl("SmgBarrel", 10, 0.019f, 0.14f, new Vector3(0f, 0.022f, 0.48f), mat, rot: fwdRot, color: steel));
-            parts.Add(MakeCyl("FlashCompensator", 8, 0.024f, 0.045f, new Vector3(0f, 0.022f, 0.54f), mat, rot: fwdRot, color: darkTrim));
-            parts.Add(MakeCyl("VertForegrip", 8, 0.020f, 0.105f, new Vector3(0f, -0.055f, 0.254f), mat, color: darkTrim));
-            AddSafeBevelPart(parts, "StockStrutTop", new Vector3(0.036f, 0.028f, 0.26f), new Vector3(0f, 0.028f, -0.22f), mat, color: darkTrim);
-            AddSafeBevelPart(parts, "StockStrutBot", new Vector3(0.032f, 0.024f, 0.22f), new Vector3(0f, -0.058f, -0.23f), mat, rot: Quaternion.Euler(14f, 0f, 0f), color: darkTrim);
-            AddSafeBevelPart(parts, "StockButtPad", new Vector3(0.046f, 0.135f, 0.042f), new Vector3(0f, -0.020f, -0.35f), mat, color: darkTrim);
-            AddSafeBevelPart(parts, "PistolGrip", new Vector3(0.044f, 0.125f, 0.060f), new Vector3(0f, -0.088f, -0.048f), mat, rot: Quaternion.Euler(18f, 0f, 0f), color: darkTrim);
+            AddSafeBevelPart(parts, "UpperReceiver", new Vector3(0.076f, 0.072f, 0.54f), new Vector3(0f, 0.034f, 0.16f), mat, color: darkTrim);
+            AddSafeBevelPart(parts, "SuperVHousing", new Vector3(0.074f, 0.145f, 0.26f), new Vector3(0f, -0.056f, 0.12f), mat, rot: Quaternion.Euler(-14f, 0f, 0f), color: coyote);
+            AddSafeBevelPart(parts, "TriggerWeb", new Vector3(0.056f, 0.048f, 0.17f), new Vector3(0f, -0.024f, -0.01f), mat, color: darkTrim);
+            AddSafeBevelPart(parts, "TopRail", new Vector3(0.044f, 0.014f, 0.50f), new Vector3(0f, 0.074f, 0.17f), mat, color: steel);
+            AddSafeBevelPart(parts, "RearFlipIron", new Vector3(0.032f, 0.026f, 0.026f), new Vector3(0f, 0.094f, -0.04f), mat, color: darkTrim);
+            AddSafeBevelPart(parts, "FrontFlipIron", new Vector3(0.028f, 0.026f, 0.024f), new Vector3(0f, 0.094f, 0.36f), mat, color: darkTrim);
+            AddSafeBevelPart(parts, "OspreySuppressor", new Vector3(0.048f, 0.062f, 0.18f), new Vector3(0f, 0.022f, 0.51f), mat, color: darkTrim);
+            parts.Add(MakeCyl("VertForegrip", 8, 0.025f, 0.110f, new Vector3(0f, -0.055f, 0.254f), mat, color: darkTrim));
+            AddSafeBevelPart(parts, "StockStrutTop", new Vector3(0.044f, 0.032f, 0.26f), new Vector3(0f, 0.028f, -0.22f), mat, color: darkTrim);
+            AddSafeBevelPart(parts, "StockStrutBot", new Vector3(0.040f, 0.028f, 0.22f), new Vector3(0f, -0.058f, -0.23f), mat, rot: Quaternion.Euler(14f, 0f, 0f), color: darkTrim);
+            AddSafeBevelPart(parts, "StockButtPad", new Vector3(0.058f, 0.138f, 0.046f), new Vector3(0f, -0.020f, -0.35f), mat, color: coyote);
+            AddSafeBevelPart(parts, "PistolGrip", new Vector3(0.052f, 0.126f, 0.066f), new Vector3(0f, -0.088f, -0.048f), mat, rot: Quaternion.Euler(18f, 0f, 0f), color: darkTrim);
         }
 
         private static void BuildAk74Parts(List<ProBuilderMesh> parts, Material mat)
@@ -872,16 +1220,17 @@ namespace Editor
             var darkSteel = new Color(0.52f, 0.55f, 0.58f, 1f);
             var fwdRot = Quaternion.Euler(90f, 0f, 0f);
 
-            AddSafeBevelPart(parts, "StampedReceiver", new Vector3(0.062f, 0.082f, 0.28f), new Vector3(0f, 0.010f, 0.01f), mat, color: receiver);
-            AddSafeBevelPart(parts, "RibbedDustCover", new Vector3(0.054f, 0.028f, 0.24f), new Vector3(0f, 0.056f, -0.01f), mat, color: darkSteel);
-            AddSafeBevelPart(parts, "RearLeafSight", new Vector3(0.024f, 0.020f, 0.036f), new Vector3(0f, 0.072f, 0.12f), mat, color: darkSteel);
-            AddSafeBevelPart(parts, "HandguardLower", new Vector3(0.060f, 0.068f, 0.26f), new Vector3(0f, 0.006f, 0.28f), mat, color: woodPlum);
-            parts.Add(MakeCyl("GasTube", 8, 0.015f, 0.28f, new Vector3(0f, 0.042f, 0.34f), mat, rot: fwdRot, color: receiver));
-            parts.Add(MakeCyl("AkBarrel", 10, 0.017f, 0.56f, new Vector3(0f, 0.023f, 0.54f), mat, rot: fwdRot, color: darkSteel));
-            AddSafeBevelPart(parts, "FrontSightTower", new Vector3(0.020f, 0.044f, 0.028f), new Vector3(0f, 0.056f, 0.76f), mat, color: darkSteel);
-            parts.Add(MakeCyl("Ak74Brake", 8, 0.023f, 0.085f, new Vector3(0f, 0.023f, 0.835f), mat, rot: fwdRot, color: darkSteel));
-            AddSafeBevelPart(parts, "Stock", new Vector3(0.052f, 0.110f, 0.30f), new Vector3(0f, -0.012f, -0.26f), mat, color: woodPlum);
-            AddSafeBevelPart(parts, "PistolGrip", new Vector3(0.042f, 0.118f, 0.056f), new Vector3(0f, -0.085f, -0.056f), mat, rot: Quaternion.Euler(18f, 0f, 0f), color: darkSteel);
+            AddSafeBevelPart(parts, "StampedReceiver", new Vector3(0.080f, 0.088f, 0.30f), new Vector3(0f, 0.010f, 0.01f), mat, color: receiver);
+            AddSafeBevelPart(parts, "RibbedDustCover", new Vector3(0.070f, 0.030f, 0.25f), new Vector3(0f, 0.056f, -0.01f), mat, color: darkSteel);
+            AddSafeBevelPart(parts, "ChargingHandle", new Vector3(0.030f, 0.020f, 0.028f), new Vector3(0.048f, 0.024f, 0.05f), mat, color: receiver);
+            AddSafeBevelPart(parts, "RearLeafSight", new Vector3(0.030f, 0.022f, 0.038f), new Vector3(0f, 0.072f, 0.12f), mat, color: darkSteel);
+            AddSafeBevelPart(parts, "HandguardLower", new Vector3(0.076f, 0.072f, 0.27f), new Vector3(0f, 0.006f, 0.28f), mat, color: woodPlum);
+            parts.Add(MakeCyl("GasTube", 8, 0.019f, 0.29f, new Vector3(0f, 0.042f, 0.34f), mat, rot: fwdRot, color: receiver));
+            parts.Add(MakeCyl("AkBarrel", 10, 0.022f, 0.56f, new Vector3(0f, 0.023f, 0.54f), mat, rot: fwdRot, color: darkSteel));
+            AddSafeBevelPart(parts, "FrontSightTower", new Vector3(0.026f, 0.044f, 0.030f), new Vector3(0f, 0.056f, 0.76f), mat, color: darkSteel);
+            parts.Add(MakeCyl("Ak74Brake", 8, 0.029f, 0.090f, new Vector3(0f, 0.023f, 0.835f), mat, rot: fwdRot, color: darkSteel));
+            AddSafeBevelPart(parts, "Stock", new Vector3(0.068f, 0.116f, 0.31f), new Vector3(0f, -0.012f, -0.26f), mat, color: woodPlum);
+            AddSafeBevelPart(parts, "PistolGrip", new Vector3(0.050f, 0.120f, 0.064f), new Vector3(0f, -0.085f, -0.056f), mat, rot: Quaternion.Euler(18f, 0f, 0f), color: darkSteel);
         }
 
         private static void BuildPkmParts(List<ProBuilderMesh> parts, Material mat)
@@ -891,107 +1240,106 @@ namespace Editor
             var dark = new Color(0.50f, 0.53f, 0.56f, 1f);
             var fwdRot = Quaternion.Euler(90f, 0f, 0f);
 
-            AddSafeBevelPart(parts, "Receiver", new Vector3(0.092f, 0.115f, 0.40f), new Vector3(0f, 0.005f, 0.04f), mat, color: steel);
-            AddSafeBevelPart(parts, "FeedCover", new Vector3(0.084f, 0.032f, 0.24f), new Vector3(0f, 0.072f, 0.06f), mat, color: dark);
-            AddSafeBevelPart(parts, "RearIronPost", new Vector3(0.026f, 0.022f, 0.028f), new Vector3(0f, 0.096f, -0.03f), mat, color: dark);
-            parts.Add(MakeCyl("HeavyBarrel", 10, 0.022f, 0.72f, new Vector3(0f, 0.028f, 0.56f), mat, rot: fwdRot, color: steel));
-            parts.Add(MakeCyl("GasPistonTube", 8, 0.020f, 0.44f, new Vector3(0f, -0.014f, 0.44f), mat, rot: fwdRot, color: dark));
-            parts.Add(MakeCyl("ConicalFlashHider", 8, 0.028f, 0.09f, new Vector3(0f, 0.028f, 0.93f), mat, rot: fwdRot, color: dark));
-            AddSafeBevelPart(parts, "FrontSightBlock", new Vector3(0.022f, 0.042f, 0.026f), new Vector3(0f, 0.058f, 0.82f), mat, color: dark);
-            AddSafeBevelPart(parts, "FoldedBipodL", new Vector3(0.020f, 0.022f, 0.22f), new Vector3(-0.040f, -0.040f, 0.50f), mat, color: dark);
-            AddSafeBevelPart(parts, "FoldedBipodR", new Vector3(0.020f, 0.022f, 0.22f), new Vector3(0.040f, -0.040f, 0.50f), mat, color: dark);
-            AddSafeBevelPart(parts, "PkmStock", new Vector3(0.058f, 0.135f, 0.30f), new Vector3(0f, -0.020f, -0.30f), mat, color: wood);
-            AddSafeBevelPart(parts, "PistolGrip", new Vector3(0.046f, 0.125f, 0.062f), new Vector3(0f, -0.095f, -0.064f), mat, rot: Quaternion.Euler(16f, 0f, 0f), color: dark);
+            AddSafeBevelPart(parts, "Receiver", new Vector3(0.112f, 0.122f, 0.42f), new Vector3(0f, 0.005f, 0.04f), mat, color: steel);
+            AddSafeBevelPart(parts, "FeedCover", new Vector3(0.102f, 0.036f, 0.25f), new Vector3(0f, 0.072f, 0.06f), mat, color: dark);
+            AddSafeBevelPart(parts, "RearIronPost", new Vector3(0.032f, 0.024f, 0.030f), new Vector3(0f, 0.096f, -0.03f), mat, color: dark);
+            parts.Add(MakeCyl("HeavyBarrel", 10, 0.028f, 0.72f, new Vector3(0f, 0.028f, 0.56f), mat, rot: fwdRot, color: steel));
+            parts.Add(MakeCyl("GasPistonTube", 8, 0.025f, 0.44f, new Vector3(0f, -0.014f, 0.44f), mat, rot: fwdRot, color: dark));
+            parts.Add(MakeCyl("ConicalFlashHider", 8, 0.035f, 0.095f, new Vector3(0f, 0.028f, 0.93f), mat, rot: fwdRot, color: dark));
+            AddSafeBevelPart(parts, "FrontSightBlock", new Vector3(0.028f, 0.044f, 0.030f), new Vector3(0f, 0.058f, 0.82f), mat, color: dark);
+            AddSafeBevelPart(parts, "FoldedBipodL", new Vector3(0.024f, 0.024f, 0.22f), new Vector3(-0.048f, -0.040f, 0.50f), mat, color: dark);
+            AddSafeBevelPart(parts, "FoldedBipodR", new Vector3(0.024f, 0.024f, 0.22f), new Vector3(0.048f, -0.040f, 0.50f), mat, color: dark);
+            AddSafeBevelPart(parts, "PkmStock", new Vector3(0.074f, 0.142f, 0.31f), new Vector3(0f, -0.020f, -0.30f), mat, color: wood);
+            AddSafeBevelPart(parts, "PistolGrip", new Vector3(0.054f, 0.128f, 0.068f), new Vector3(0f, -0.095f, -0.064f), mat, rot: Quaternion.Euler(16f, 0f, 0f), color: dark);
         }
 
         private static void BuildMagStanagParts(List<ProBuilderMesh> parts, Material mat)
         {
-            var coyote = new Color(0.92f, 0.80f, 0.58f, 1f);
-            var trim = new Color(0.52f, 0.55f, 0.58f, 1f);
+            var body = new Color(0.96f, 0.96f, 0.96f, 1f);
+            var trim = new Color(0.62f, 0.62f, 0.62f, 1f);
 
-            AddSafeBevelPart(parts, "StanagUpper", new Vector3(0.042f, 0.105f, 0.088f), new Vector3(0f, 0.045f, 0f), mat, color: coyote);
-            AddSafeBevelPart(parts, "StanagLower", new Vector3(0.042f, 0.095f, 0.088f), new Vector3(0f, -0.042f, 0.014f), mat, rot: Quaternion.Euler(14f, 0f, 0f), color: coyote);
-            AddSafeBevelPart(parts, "FloorPlate", new Vector3(0.050f, 0.022f, 0.098f), new Vector3(0f, -0.090f, 0.026f), mat, rot: Quaternion.Euler(14f, 0f, 0f), color: trim);
+            AddSafeBevelPart(parts, "StanagUpper", new Vector3(0.052f, 0.105f, 0.096f), new Vector3(0f, 0.045f, 0f), mat, color: body);
+            AddSafeBevelPart(parts, "StanagLower", new Vector3(0.052f, 0.095f, 0.096f), new Vector3(0f, -0.042f, 0.014f), mat, rot: Quaternion.Euler(14f, 0f, 0f), color: body);
+            AddSafeBevelPart(parts, "FloorPlate", new Vector3(0.060f, 0.024f, 0.106f), new Vector3(0f, -0.090f, 0.026f), mat, rot: Quaternion.Euler(14f, 0f, 0f), color: trim);
         }
 
         private static void BuildMagDmrBoxParts(List<ProBuilderMesh> parts, Material mat)
         {
-            var steel = new Color(0.68f, 0.72f, 0.76f, 1f);
-            var pad = new Color(0.50f, 0.53f, 0.56f, 1f);
+            var body = new Color(0.95f, 0.95f, 0.95f, 1f);
+            var pad = new Color(0.60f, 0.60f, 0.60f, 1f);
 
-            AddSafeBevelPart(parts, "DmrMagBody", new Vector3(0.048f, 0.145f, 0.096f), Vector3.zero, mat, color: steel);
-            AddSafeBevelPart(parts, "DmrFloorPlate", new Vector3(0.056f, 0.022f, 0.108f), new Vector3(0f, -0.072f, 0f), mat, color: pad);
+            AddSafeBevelPart(parts, "DmrMagBody", new Vector3(0.058f, 0.145f, 0.106f), Vector3.zero, mat, color: body);
+            AddSafeBevelPart(parts, "DmrFloorPlate", new Vector3(0.066f, 0.024f, 0.118f), new Vector3(0f, -0.072f, 0f), mat, color: pad);
         }
 
         private static void BuildMagAkCurvedParts(List<ProBuilderMesh> parts, Material mat)
         {
-            var poly = new Color(0.54f, 0.57f, 0.60f, 1f);
-            var tip = new Color(0.76f, 0.78f, 0.80f, 1f);
+            var body = new Color(0.95f, 0.95f, 0.95f, 1f);
+            var tip = new Color(0.68f, 0.68f, 0.68f, 1f);
 
-            AddSafeBevelPart(parts, "AkMagUpper", new Vector3(0.044f, 0.120f, 0.086f), new Vector3(0f, 0.055f, 0f), mat, rot: Quaternion.Euler(6f, 0f, 0f), color: poly);
-            AddSafeBevelPart(parts, "AkMagCurve", new Vector3(0.044f, 0.130f, 0.084f), new Vector3(0f, -0.055f, 0.028f), mat, rot: Quaternion.Euler(24f, 0f, 0f), color: poly);
-            AddSafeBevelPart(parts, "AkFloorPlate", new Vector3(0.050f, 0.022f, 0.094f), new Vector3(0f, -0.118f, 0.052f), mat, rot: Quaternion.Euler(24f, 0f, 0f), color: tip);
+            AddSafeBevelPart(parts, "AkMagUpper", new Vector3(0.052f, 0.120f, 0.094f), new Vector3(0f, 0.055f, 0f), mat, rot: Quaternion.Euler(6f, 0f, 0f), color: body);
+            AddSafeBevelPart(parts, "AkMagCurve", new Vector3(0.052f, 0.130f, 0.092f), new Vector3(0f, -0.055f, 0.028f), mat, rot: Quaternion.Euler(24f, 0f, 0f), color: body);
+            AddSafeBevelPart(parts, "AkFloorPlate", new Vector3(0.060f, 0.024f, 0.102f), new Vector3(0f, -0.118f, 0.052f), mat, rot: Quaternion.Euler(24f, 0f, 0f), color: tip);
         }
 
         private static void BuildMagVectorStickParts(List<ProBuilderMesh> parts, Material mat)
         {
-            var poly = new Color(0.52f, 0.55f, 0.58f, 1f);
-            var trim = new Color(0.78f, 0.82f, 0.86f, 1f);
+            var body = new Color(0.95f, 0.95f, 0.95f, 1f);
+            var trim = new Color(0.68f, 0.68f, 0.68f, 1f);
 
-            AddSafeBevelPart(parts, "VectorStickTube", new Vector3(0.038f, 0.215f, 0.052f), Vector3.zero, mat, rot: Quaternion.Euler(-14f, 0f, 0f), color: poly);
-            AddSafeBevelPart(parts, "VectorBasePad", new Vector3(0.046f, 0.024f, 0.064f), new Vector3(0f, -0.106f, -0.026f), mat, rot: Quaternion.Euler(-14f, 0f, 0f), color: trim);
+            AddSafeBevelPart(parts, "VectorStickTube", new Vector3(0.046f, 0.215f, 0.060f), Vector3.zero, mat, rot: Quaternion.Euler(-14f, 0f, 0f), color: body);
+            AddSafeBevelPart(parts, "VectorBasePad", new Vector3(0.054f, 0.026f, 0.072f), new Vector3(0f, -0.106f, -0.026f), mat, rot: Quaternion.Euler(-14f, 0f, 0f), color: trim);
         }
 
         private static void BuildMagM249BoxParts(List<ProBuilderMesh> parts, Material mat)
         {
-            var drumOd = new Color(0.66f, 0.82f, 0.54f, 1f);
-            var latch = new Color(0.52f, 0.55f, 0.58f, 1f);
-            var brass = new Color(0.96f, 0.80f, 0.36f, 1f);
+            var body = new Color(0.95f, 0.95f, 0.95f, 1f);
+            var latch = new Color(0.62f, 0.62f, 0.62f, 1f);
+            var brass = new Color(1.00f, 0.86f, 0.40f, 1f);
 
-            AddSafeBevelPart(parts, "BoxDrum200Rd", new Vector3(0.145f, 0.155f, 0.185f), Vector3.zero, mat, color: drumOd);
-            AddSafeBevelPart(parts, "FeedNeckLatch", new Vector3(0.072f, 0.026f, 0.090f), new Vector3(0f, 0.082f, 0f), mat, color: latch);
-            AddSafeBevelPart(parts, "BeltLinkTrim", new Vector3(0.044f, 0.022f, 0.14f), new Vector3(-0.056f, 0.068f, 0f), mat, color: brass);
+            AddSafeBevelPart(parts, "BoxDrum200Rd", new Vector3(0.165f, 0.160f, 0.200f), Vector3.zero, mat, color: body);
+            AddSafeBevelPart(parts, "FeedNeckLatch", new Vector3(0.082f, 0.028f, 0.098f), new Vector3(0f, 0.084f, 0f), mat, color: latch);
+            AddSafeBevelPart(parts, "BeltLinkTrim", new Vector3(0.050f, 0.024f, 0.15f), new Vector3(-0.064f, 0.070f, 0f), mat, color: brass);
         }
 
         private static void BuildMagRpgWarheadParts(List<ProBuilderMesh> parts, Material mat)
         {
-            var olive = new Color(0.66f, 0.78f, 0.52f, 1f);
+            var body = new Color(0.95f, 0.95f, 0.95f, 1f);
             var fuseSteel = new Color(0.84f, 0.88f, 0.92f, 1f);
-            var bandYellow = new Color(0.98f, 0.76f, 0.22f, 1f);
+            var bandYellow = new Color(1.00f, 0.80f, 0.24f, 1f);
             var fwdRot = Quaternion.Euler(90f, 0f, 0f);
 
-            // Centered around (0,0,0), pointing toward +Z
-            parts.Add(MakeCyl("WarheadStem", 10, 0.028f, 0.12f, new Vector3(0f, 0f, -0.075f), mat, rot: fwdRot, color: olive));
-            parts.Add(MakeCone("WarheadRearFlare", 0.054f, 0.075f, 12, new Vector3(0f, 0f, -0.005f), mat, rot: Quaternion.Euler(90f, 0f, 0f), color: olive));
-            parts.Add(MakeCyl("WarheadBand", 12, 0.055f, 0.025f, new Vector3(0f, 0f, 0.032f), mat, rot: fwdRot, color: bandYellow));
-            parts.Add(MakeCone("WarheadNoseCone", 0.054f, 0.115f, 12, new Vector3(0f, 0f, 0.095f), mat, rot: Quaternion.Euler(90f, 0f, 0f), color: olive));
-            parts.Add(MakeCyl("PiezoFuseTip", 8, 0.012f, 0.045f, new Vector3(0f, 0f, 0.145f), mat, rot: fwdRot, color: fuseSteel));
+            parts.Add(MakeCyl("WarheadStem", 10, 0.034f, 0.12f, new Vector3(0f, 0f, -0.075f), mat, rot: fwdRot, color: body));
+            parts.Add(MakeCone("WarheadRearFlare", 0.064f, 0.080f, 12, new Vector3(0f, 0f, -0.005f), mat, rot: Quaternion.Euler(90f, 0f, 0f), color: body));
+            parts.Add(MakeCyl("WarheadBand", 12, 0.065f, 0.028f, new Vector3(0f, 0f, 0.032f), mat, rot: fwdRot, color: bandYellow));
+            parts.Add(MakeCone("WarheadNoseCone", 0.064f, 0.120f, 12, new Vector3(0f, 0f, 0.095f), mat, rot: Quaternion.Euler(90f, 0f, 0f), color: body));
+            parts.Add(MakeCyl("PiezoFuseTip", 8, 0.015f, 0.048f, new Vector3(0f, 0f, 0.145f), mat, rot: fwdRot, color: fuseSteel));
         }
 
         private static void BuildMagM32CylinderParts(List<ProBuilderMesh> parts, Material mat)
         {
-            var drum = new Color(0.90f, 0.93f, 0.96f, 1f);
-            var matte = new Color(0.72f, 0.76f, 0.80f, 1f);
+            var drum = new Color(0.95f, 0.95f, 0.95f, 1f);
+            var matte = new Color(0.70f, 0.72f, 0.75f, 1f);
             var fwdRot = Quaternion.Euler(90f, 0f, 0f);
 
-            parts.Add(MakeCyl("RotaryDrumCore", 12, 0.095f, 0.175f, Vector3.zero, mat, rot: fwdRot, color: drum));
+            parts.Add(MakeCyl("RotaryDrumCore", 12, 0.106f, 0.180f, Vector3.zero, mat, rot: fwdRot, color: drum));
             for (var i = 0; i < 6; i++)
             {
                 var rad = i * Mathf.PI * 2f / 6f;
-                var bx = Mathf.Sin(rad) * 0.072f;
-                var by = Mathf.Cos(rad) * 0.072f;
-                parts.Add(MakeCyl("ChamberTube_" + i, 8, 0.026f, 0.18f, new Vector3(bx, by, 0f), mat, rot: fwdRot, color: matte));
+                var bx = Mathf.Sin(rad) * 0.080f;
+                var by = Mathf.Cos(rad) * 0.080f;
+                parts.Add(MakeCyl("ChamberTube_" + i, 8, 0.030f, 0.185f, new Vector3(bx, by, 0f), mat, rot: fwdRot, color: matte));
             }
         }
 
         private static void BuildShotgunShellParts(List<ProBuilderMesh> parts, Material mat)
         {
-            var redHull = new Color(0.92f, 0.34f, 0.28f, 1f);
-            var brassBase = new Color(0.96f, 0.80f, 0.34f, 1f);
+            var redHull = new Color(0.96f, 0.96f, 0.96f, 1f);
+            var brassBase = new Color(1.00f, 0.86f, 0.38f, 1f);
             var fwdRot = Quaternion.Euler(90f, 0f, 0f);
 
-            parts.Add(MakeCyl("ShellHullRed", 10, 0.018f, 0.078f, new Vector3(0f, 0f, 0.016f), mat, rot: fwdRot, color: redHull));
-            parts.Add(MakeCyl("ShellBrassHead", 10, 0.020f, 0.026f, new Vector3(0f, 0f, -0.034f), mat, rot: fwdRot, color: brassBase));
+            parts.Add(MakeCyl("ShellHullRed", 10, 0.021f, 0.080f, new Vector3(0f, 0f, 0.016f), mat, rot: fwdRot, color: redHull));
+            parts.Add(MakeCyl("ShellBrassHead", 10, 0.023f, 0.028f, new Vector3(0f, 0f, -0.034f), mat, rot: fwdRot, color: brassBase));
         }
 
         private static void BuildDroppedMagazineParts(List<ProBuilderMesh> parts, Material mat)
@@ -1289,6 +1637,8 @@ namespace Editor
                 MakeBeveledCube("SideHazard", new Vector3(3.04f, 0.28f, 6.4f), new Vector3(0f, 2.2f, -1.5f), mats.Accent, 0.01f),
             };
             MergeParts(parts, name + "_PB", root.transform, castShadows: true, smoothingAngle: DefaultSmoothAngle);
+            var dc = root.AddComponent<ModernWarfare.DestructibleCover>();
+            dc.Configure(260f);
         }
 
         public static void BuildTunnelPortal(Transform parent, string name, Vector3 pos, SceneSetupBuilder.ArenaMaterialPack mats)
@@ -1306,6 +1656,8 @@ namespace Editor
                 MakeBeveledCube("WarningStrobe", new Vector3(8.2f, 0.25f, 0.3f), new Vector3(0f, 4.35f, -2.2f), mats.SodiumGlow, 0.01f),
             };
             MergeParts(parts, name + "_PB", root.transform, castShadows: true, smoothingAngle: DefaultSmoothAngle);
+            var dc = root.AddComponent<ModernWarfare.DestructibleCover>();
+            dc.Configure(260f);
         }
 
         public static void BuildServerRack(Transform parent, string name, Vector3 pos, float yaw, SceneSetupBuilder.ArenaMaterialPack mats)
@@ -1320,6 +1672,8 @@ namespace Editor
                 MakeBeveledCube("LedStripMid", new Vector3(1.52f, 0.12f, 2.9f), new Vector3(0f, 1.45f, 0f), mats.SodiumGlow, 0.01f),
             };
             MergeParts(parts, name + "_PB", root.transform, castShadows: true, smoothingAngle: DefaultSmoothAngle);
+            var dc = root.AddComponent<ModernWarfare.DestructibleCover>();
+            dc.Configure(260f);
         }
 
         public static void BuildGeothermalTurbine(Transform parent, string name, Vector3 pos, float yaw, SceneSetupBuilder.ArenaMaterialPack mats)
@@ -1335,6 +1689,8 @@ namespace Editor
                 MakeCyl("TopExhaust", 8, 0.48f, 1.25f, new Vector3(0f, 3.25f, 0f), mats.Trim),
             };
             MergeParts(parts, name + "_PB", root.transform, castShadows: true, smoothingAngle: DefaultSmoothAngle);
+            var dc = root.AddComponent<ModernWarfare.DestructibleCover>();
+            dc.Configure(260f);
         }
 
         public static void BuildFreightLiftPad(Transform parent, Vector3 centerPos, SceneSetupBuilder.ArenaMaterialPack mats)
@@ -2015,6 +2371,8 @@ namespace Editor
                 MakeCyl("RoofComms", 6, 0.04f, 0.75f, new Vector3(-1.8f, 3.55f, -1.2f), mats.Trim),
             };
             MergeParts(parts, name + "_PB", root.transform, castShadows: true, smoothingAngle: DefaultSmoothAngle);
+            var dc = root.AddComponent<ModernWarfare.DestructibleCover>();
+            dc.Configure(260f);
         }
 
         public static void BuildContainer(Transform parent, string name, Vector3 pos, float yaw, Material matBody, SceneSetupBuilder.ArenaMaterialPack mats)
@@ -2032,6 +2390,8 @@ namespace Editor
                 parts.Add(MakeBeveledCube("Rib_" + rz, new Vector3(2.54f, 2.18f, 0.24f), new Vector3(0f, 1.30f, rz), matBody, 0.025f));
             }
             MergeParts(parts, name + "_PB", root.transform, castShadows: true, smoothingAngle: DefaultSmoothAngle);
+            var dc = root.AddComponent<ModernWarfare.DestructibleCover>();
+            dc.Configure(260f);
         }
 
         public static void BuildRailcar(Transform parent, string name, Vector3 pos, float yaw, Material matBody, SceneSetupBuilder.ArenaMaterialPack mats)
@@ -2049,6 +2409,8 @@ namespace Editor
                 MakeBeveledCube("HazardBand", new Vector3(2.60f, 0.28f, 1.2f), new Vector3(0f, 2.38f, 0f), mats.Accent, 0.02f),
             };
             MergeParts(parts, name + "_PB", root.transform, castShadows: true, smoothingAngle: DefaultSmoothAngle);
+            var dc = root.AddComponent<ModernWarfare.DestructibleCover>();
+            dc.Configure(260f);
         }
 
         public static void BuildJerseyBarrier(Transform parent, string name, Vector3 pos, float yaw, Vector3 size, SceneSetupBuilder.ArenaMaterialPack mats)
@@ -2061,6 +2423,8 @@ namespace Editor
                 MakeBeveledCube("ReflectorStrip", new Vector3(size.x * 0.72f, 0.11f, size.z * 0.56f), new Vector3(0f, size.y * 0.80f, 0f), mats.Accent, 0.01f),
             };
             MergeParts(parts, name + "_PB", root.transform, castShadows: true, smoothingAngle: DefaultSmoothAngle);
+            var dc = root.AddComponent<ModernWarfare.DestructibleCover>();
+            dc.Configure(260f);
         }
 
         public static void BuildHescoBarrier(Transform parent, string name, Vector3 pos, float yaw, Vector3 size, SceneSetupBuilder.ArenaMaterialPack mats)
@@ -2076,6 +2440,8 @@ namespace Editor
                 MakeBeveledCube("CornerPostE", new Vector3(0.08f, size.y, size.z + 0.02f), new Vector3(size.x * 0.48f, size.y * 0.5f, 0f), mats.Trim, 0.01f),
             };
             MergeParts(parts, name + "_PB", root.transform, castShadows: true, smoothingAngle: DefaultSmoothAngle);
+            var dc = root.AddComponent<ModernWarfare.DestructibleCover>();
+            dc.Configure(260f);
         }
 
         public static void BuildSandbagWall(Transform parent, string name, Vector3 pos, float yaw, Vector3 size, SceneSetupBuilder.ArenaMaterialPack mats)
@@ -2102,6 +2468,8 @@ namespace Editor
                 }
             }
             MergeParts(parts, name + "_PB", root.transform, castShadows: true, smoothingAngle: DefaultSmoothAngle);
+            var dc = root.AddComponent<ModernWarfare.DestructibleCover>();
+            dc.Configure(260f);
         }
 
         public static void BuildTacticalCover(Transform parent, string name, Vector3 pos, float yaw, Vector3 size, Material matBody, Material matTrim, Material matAccent)
@@ -2115,6 +2483,8 @@ namespace Editor
                 MakeBeveledCube("HazardStencil", new Vector3(size.x * 0.88f, 0.09f, size.z + 0.05f), new Vector3(0f, size.y * 0.78f, 0f), matAccent, 0.01f),
             };
             MergeParts(parts, name + "_PB", root.transform, castShadows: true, smoothingAngle: DefaultSmoothAngle);
+            var dc = root.AddComponent<ModernWarfare.DestructibleCover>();
+            dc.Configure(260f);
         }
 
         public static void BuildFuelTank(Transform parent, string name, Vector3 pos, float yaw, SceneSetupBuilder.ArenaMaterialPack mats)
@@ -2131,6 +2501,8 @@ namespace Editor
                 MakeBeveledCube("LadderRail", new Vector3(0.46f, 3.8f, 0.18f), new Vector3(0f, 2.25f, 1.54f), mats.Trim, 0.02f),
             };
             MergeParts(parts, name + "_PB", root.transform, castShadows: true, smoothingAngle: DefaultSmoothAngle);
+            var dc = root.AddComponent<ModernWarfare.DestructibleCover>();
+            dc.Configure(260f);
         }
 
         public static void BuildHeliosPylon(Transform parent, string name, Vector3 pos, Vector3 scaleSize, SceneSetupBuilder.ArenaMaterialPack mats)
@@ -2163,6 +2535,8 @@ namespace Editor
                 MakeCyl("FeedHorn", 6, 0.08f, 1.05f, new Vector3(0f, 3.55f, 0.52f), mats.Accent, rot: Quaternion.Euler(32f, 0f, 0f)),
             };
             MergeParts(parts, name + "_PB", root.transform, castShadows: true, smoothingAngle: DefaultSmoothAngle);
+            var dc = root.AddComponent<ModernWarfare.DestructibleCover>();
+            dc.Configure(260f);
         }
 
         public static void BuildFloodlightTower(

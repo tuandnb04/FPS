@@ -28,6 +28,12 @@ namespace Core
         private static int _lastKillMilestone;
         private static int _lastStageDispatched;
         private static bool _firstKillDispatched;
+        private static float _lastFpvAlertTime = -30f;
+        private static float _lastIfvAlertTime = -30f;
+        private static float _lastEwClearedTime = -30f;
+        private static float _lastGlideAlertTime = -30f;
+        private static float _lastReviveBanterTime = -30f;
+        private static int _lastMidBanterStage;
 
         public static string LastCallsign { get; private set; } = "MAJ. ROURKE";
         public static string LastChannel { get; private set; } = "IRONWOOD-1";
@@ -327,9 +333,241 @@ namespace Core
             _lastKillMilestone = 0;
             _lastStageDispatched = 0;
             _firstKillDispatched = false;
+            _lastFpvAlertTime = -30f;
+            _lastIfvAlertTime = -30f;
+            _lastEwClearedTime = -30f;
+            _lastGlideAlertTime = -30f;
+            _lastReviveBanterTime = -30f;
+            _lastMidBanterStage = 0;
             LastCallsign = "MAJ. ROURKE";
             LastChannel = "IRONWOOD-1";
             LastFaction = SpeakerFaction.Vanguard;
+        }
+
+        public static NarrativeDilemma GetActMoralDilemma(int missionIndex)
+        {
+            var save = SaveManager.EnsureInstance();
+            var m = Mathf.Clamp(missionIndex, 1, CampaignMissionCount);
+            return m switch
+            {
+                1 => new NarrativeDilemma(
+                    1,
+                    "BROKEN ARROW INBOUND // WRAITH-2'S STAND",
+                    "AEGIS cruisers locked 155mm naval fire onto Blackwater North Quay. Spec. Marek Kozlowski is manually jamming their targeting radar—one more cleaner surge is closing on his tower.",
+                    "OPTION A // HOLD THE PIER FOR KOZLOWSKI",
+                    "Hold the quay against a final cleaner surge so Marek breaks radar lock and boards the gunboat alive.\n\n[OUTCOME]: Wraith-2 survives into Acts II–V.",
+                    "OPTION B // BOARD GUNBOAT IMMEDIATELY",
+                    "Slip the gunboat moorings before naval shells land on the pier.\n\n[OUTCOME]: Clean extraction, but Kozlowski is lost at the EW tower [K.I.A.]."),
+                2 => new NarrativeDilemma(
+                    2,
+                    "AMBER GORGE COLLAPSE // BLOOD OR PROOF",
+                    "Thermite blew the canyon ceiling. Cpl. Elena Reyes is pinned under the failing hydraulic shutter while Dir. Kastner's unredacted Karst-4 biometric drive sits exposed in the burning railcar.",
+                    "OPTION A // PULL CPL. REYES CLEAR",
+                    "Blow the jammed lockpin and drag Elena into North Gorge Tunnel before the roof drops.\n\n[OUTCOME]: Spark-3 survives into Acts III–V.",
+                    "OPTION B // SEIZE KASTNER'S BIO-ASH DRIVE",
+                    "Grab Kastner's encrypted Karst-4 biometric ledger (+250 CR & Senate proof) before the tunnel seals.\n\n[OUTCOME]: +250 CR, but Reyes is buried behind the bulkhead [K.I.A.]."),
+                3 => new NarrativeDilemma(
+                    3,
+                    "KESTREL HALON PURGE // THE SIGNATURE",
+                    "ROE-9 proved Maj. Owen Rourke reluctantly countersigned the Karst-4 strike under Chen's forged scans. Now Halon gas is flooding Kestrel—Owen is outside at the manual lift override.",
+                    "OPTION A // FORGIVE & PULL ROURKE INTO LIFT",
+                    "Drag Owen inside the freight cage before the Halon seal cycles.\n\n[OUTCOME]: Ironwood-1 survives into Acts IV–V to help end Chen.",
+                    "OPTION B // SEAL BULKHEAD — LET ROURKE PAY",
+                    "Leave Rourke at the exterior override to pay for Phantom-04.\n\n[OUTCOME]: Rourke dies in Halon [K.I.A.]; Julian climbs Blackcrest alone."),
+                4 => new NarrativeDilemma(
+                    4,
+                    "BLACKCREST INTERCEPT // SUB-CELL 04 SIGNAL",
+                    "TWIST: Radek's spire blackbox proves Cpl. Daniel Vance DID NOT DIE in Karst-4! Marcus Chen cut Daniel's rescue beacon 32 seconds before evac so APEX-01 could lock him in AEON Sub-Cell 04 as leverage.",
+                    "OPTION A // DIVERT VALKYRIE TO SUB-CELL 04",
+                    "Route Act V insertion over AEON's subterranean detention shaft to rescue Daniel Vance alive.\n\n[OUTCOME]: Unlocks Sub-Cell 04 Rescue & True Ending path.",
+                    "OPTION B // DIRECT VAULT DECAPITATION",
+                    "Drop straight onto Chen's command vault so Marcus cannot escape.\n\n[OUTCOME]: Faster vault strike, risking Sub-Cell 04 purge."),
+                _ => BuildAct5Dilemma(save)
+            };
+        }
+
+        private static NarrativeDilemma BuildAct5Dilemma(SaveManager save)
+        {
+            var canGolden = save.KiaCount == 0 && (save.GetActChoice(4) == 1 || save.DiscoveredIntelCount >= 6);
+            var squadLine = save.KiaCount == 0
+                ? "All three Vanguard-09 operators stand beside you in the vault."
+                : $"{3 - save.KiaCount}/3 Vanguard-09 operators remain standing.";
+            var danielLine = save.IsDanielAliveRevealed
+                ? " Cpl. Daniel Vance's biometric transponder is pinging live from Sub-Cell 04 below."
+                : string.Empty;
+
+            var optABody = canGolden
+                ? "Kozlowski hacks the purge lock, Reyes breaches Sub-Cell 04, and Rourke covers the shaft—rescuing Daniel Vance alive while broadcasting the truth globally.\n\n[UNLOCKS TRUE ENDING C: VANGUARD UNBROKEN]"
+                : "Transmit uncensored Karst-4 & Phantom-04 war-crime telemetry globally across every NATO trunk before exfil.\n\n[ENDING A: SCORCHED TRUTH]";
+
+            var optBBody = save.KiaCount >= 3
+                ? "Every brother is gone. Wipe AEON core dark, bury the ledger, and walk out into the rain as a nameless ghost.\n\n[ENDING D: GHOST OF KARST-4]"
+                : "Wipe AEON core & Blackout Ledger dark silently to prevent global alliance collapse.\n\n[ENDING B: SILENT BURIAL]";
+
+            return new NarrativeDilemma(
+                5,
+                "PROTOCOL ZERO // AEON CORE OVERRIDE",
+                $"Dir. Chen lies dead before his console. {squadLine}{danielLine} Decide the fate of Protocol Zero's Blackout Ledger.",
+                canGolden ? "OPTION A // RESCUE DANIEL & BROADCAST [TRUE ENDING]" : "OPTION A // BROADCAST LEDGER [SCORCHED TRUTH]",
+                optABody,
+                save.KiaCount >= 3 ? "OPTION B // BURY THE LEDGER [GHOST OF KARST-4]" : "OPTION B // SILENT KILL-SWITCH [SEAL PROTOCOL ZERO]",
+                optBBody);
+        }
+
+        public static CampaignEndingKind ResolveAct5Ending(CampaignEndingKind requestedBaseChoice)
+        {
+            var save = SaveManager.EnsureInstance();
+            if (requestedBaseChoice == CampaignEndingKind.BroadcastBlackout)
+            {
+                if (save.KiaCount == 0 && (save.GetActChoice(4) == 1 || save.DiscoveredIntelCount >= 6))
+                {
+                    return CampaignEndingKind.VanguardUnbroken;
+                }
+                return CampaignEndingKind.BroadcastBlackout;
+            }
+
+            if (requestedBaseChoice == CampaignEndingKind.SilentKillSwitch)
+            {
+                return save.KiaCount >= 3 ? CampaignEndingKind.GhostOfKarst4 : CampaignEndingKind.SilentKillSwitch;
+            }
+
+            return requestedBaseChoice;
+        }
+
+        public static void NotifyActMoralChoiceMade(int missionIndex, bool choseOptionA)
+        {
+            switch (missionIndex)
+            {
+                case 1:
+                    if (choseOptionA)
+                    {
+                        TransmitConversation(
+                            new RadioLine("VANCE", "NOMAD-1", "Nobody gets left on this pier! Hold the quay—covering Marek's run to the boat!", SpeakerFaction.Vanguard, 4.5f),
+                            new RadioLine("KOZLOWSKI", "WRAITH-2", "You crazy bastard, Julian—jammer's fried and I'm sprinting! Keep those cleaners off my heels!", SpeakerFaction.Vanguard, 4.5f));
+                    }
+                    else
+                    {
+                        TransmitConversation(
+                            new RadioLine("KOZLOWSKI", "WRAITH-2", "Smart call, Sergeant—cruiser salvo's on top of us! Tell Elena I owed her twenty bucks!", SpeakerFaction.Vanguard, 4.6f),
+                            new RadioLine("MAJ. ROURKE", "IRONWOOD-1", "Gunboat's away... Godspeed, Marek.", SpeakerFaction.Vanguard, 4.0f));
+                    }
+                    break;
+                case 2:
+                    if (choseOptionA)
+                    {
+                        TransmitConversation(
+                            new RadioLine("VANCE", "NOMAD-1", "Forget Kastner's drive! Grab my plate carrier, Elena—we're pulling you through!", SpeakerFaction.Vanguard, 4.5f),
+                            new RadioLine("CPL. REYES", "SPARK-3", "Made it... Chen's going to wish that ceiling buried me instead.", SpeakerFaction.Vanguard, 4.4f));
+                    }
+                    else
+                    {
+                        TransmitConversation(
+                            new RadioLine("CPL. REYES", "SPARK-3", "Drive's in your pack, Nomad! Now run—don't watch the shutter drop!", SpeakerFaction.Vanguard, 4.5f),
+                            new RadioLine("VANCE", "NOMAD-1", "Elena's channel just went dead. That drive better hang Marcus Chen.", SpeakerFaction.Vanguard, 4.4f));
+                    }
+                    break;
+                case 3:
+                    if (choseOptionA)
+                    {
+                        TransmitConversation(
+                            new RadioLine("VANCE", "NOMAD-1", "You were played just like Daniel, Owen! Get in the damn lift—we settle this with Chen together!", SpeakerFaction.Vanguard, 4.8f),
+                            new RadioLine("MAJ. ROURKE", "IRONWOOD-1", "I won't waste this second chance, Julian. Every round I have left belongs to Phantom-04.", SpeakerFaction.Vanguard, 4.8f));
+                    }
+                    else
+                    {
+                        TransmitConversation(
+                            new RadioLine("MAJ. ROURKE", "IRONWOOD-1", "Fair enough, Sergeant... Tell Daniel's ghost I signed blind. Lift's clear—go.", SpeakerFaction.Vanguard, 4.8f),
+                            new RadioLine("VANCE", "NOMAD-1", "Lift cage sealed. From here on, it's just me and Marcus Chen.", SpeakerFaction.Vanguard, 4.4f));
+                    }
+                    break;
+                case 4:
+                    if (choseOptionA)
+                    {
+                        TransmitConversation(
+                            new RadioLine("VANCE", "NOMAD-1", "Danny's alive in AEON Sub-Cell 04! Valkyrie-6, divert vector over the detention shaft!", SpeakerFaction.Vanguard, 4.8f),
+                            new RadioLine("VALKYRIE-6", "AIR SUPPORT", "Course locked for Sub-Cell 04! Bring your brother home, Nomad-1!", SpeakerFaction.Vanguard, 4.4f));
+                    }
+                    else
+                    {
+                        TransmitConversation(
+                            new RadioLine("VANCE", "NOMAD-1", "Danny's alive... but if Chen bolts the vault, no one will ever believe us. Direct drop on Sector Zero!", SpeakerFaction.Vanguard, 4.8f));
+                    }
+                    break;
+            }
+        }
+
+        public static void NotifyFpvDroneSpotted()
+        {
+            if (Time.unscaledTime - _lastFpvAlertTime < 22f) return;
+            _lastFpvAlertTime = Time.unscaledTime;
+            var save = SaveManager.EnsureInstance();
+            if (!save.IsOperatorKia(SquadCallsigns.Recon))
+                Transmit("KOZLOWSKI", "WRAITH-2", "FPV kamikaze buzz! Shoot it out of the sky or pop EW pulse!", SpeakerFaction.Vanguard);
+            else
+                Transmit("VANCE", "NOMAD-1", "Incoming FPV drone! Eyes up—intercept before it dives!", SpeakerFaction.Vanguard);
+        }
+
+        public static void NotifyArmoredIfvSpotted()
+        {
+            if (Time.unscaledTime - _lastIfvAlertTime < 30f) return;
+            _lastIfvAlertTime = Time.unscaledTime;
+            var save = SaveManager.EnsureInstance();
+            if (!save.IsOperatorKia(SquadCallsigns.Breacher))
+                Transmit("CPL. REYES", "SPARK-3", "BTR-82A IFV on the lane! Front glacis bounces rifles—hit its ERA with RPG or flank rear!", SpeakerFaction.Vanguard);
+            else
+                Transmit("VANCE", "NOMAD-1", "Armored IFV ahead! Don't waste 5.56 on the front plate—use rockets, 155mm, or flank!", SpeakerFaction.Vanguard);
+        }
+
+        public static void NotifyEwJammerDestroyed()
+        {
+            if (Time.unscaledTime - _lastEwClearedTime < 15f) return;
+            _lastEwClearedTime = Time.unscaledTime;
+            var save = SaveManager.EnsureInstance();
+            if (!save.IsOperatorKia(SquadCallsigns.Recon))
+                Transmit("KOZLOWSKI", "WRAITH-2", "Enemy EW tower's slag! ATAK radar, 155mm, and our drones are back online!", SpeakerFaction.Vanguard);
+            else
+                Transmit("VANCE", "NOMAD-1", "EW Jammer down. Comms and drone uplink restored.", SpeakerFaction.Vanguard);
+        }
+
+        public static void NotifyCounterBatteryIncoming()
+        {
+            if (Time.unscaledTime - _lastGlideAlertTime < 16f) return;
+            _lastGlideAlertTime = Time.unscaledTime;
+            var save = SaveManager.EnsureInstance();
+            if (!save.IsOperatorKia(SquadCallsigns.Officer))
+                Transmit("MAJ. ROURKE", "IRONWOOD-1", "Counter-battery glide bomb! Get out of that firing pocket or hit the trench!", SpeakerFaction.Vanguard);
+            else
+                Transmit("VANCE", "NOMAD-1", "FAB-500 whistle overhead—relocate now!", SpeakerFaction.Vanguard);
+        }
+
+        public static void NotifySquadMemberRevived(string callsign)
+        {
+            if (Time.unscaledTime - _lastReviveBanterTime < 8f) return;
+            _lastReviveBanterTime = Time.unscaledTime;
+            if (callsign.Contains("KOZLOWSKI"))
+                Transmit("KOZLOWSKI", "WRAITH-2", "Back on my boots—owe you a cold beer after we burn Chen's servers, Julian.", SpeakerFaction.Vanguard);
+            else if (callsign.Contains("REYES"))
+                Transmit("CPL. REYES", "SPARK-3", "Tourniquet's tight. Thanks, Nomad—still plenty of C4 left for AEGIS.", SpeakerFaction.Vanguard);
+            else if (callsign.Contains("ROURKE"))
+                Transmit("MAJ. ROURKE", "IRONWOOD-1", "You pulled me back again, Julian. Standing with you to the last round.", SpeakerFaction.Vanguard);
+        }
+
+        public static void NotifyMidMissionBanter(int missionIndex, int stage)
+        {
+            if (stage == _lastMidBanterStage) return;
+            _lastMidBanterStage = stage;
+            var save = SaveManager.EnsureInstance();
+
+            if (missionIndex == 1 && stage == 3)
+                Transmit("MAJ. ROURKE", "IRONWOOD-1", "Karst-4 ordnance shouldn't exist on a dock manifest... stay sharp, Julian.", SpeakerFaction.Vanguard);
+            else if (missionIndex == 2 && stage == 3 && !save.IsOperatorKia(SquadCallsigns.Breacher))
+                Transmit("CPL. REYES", "SPARK-3", "Daniel used to share his rations with me before Karst-4. We're finding out who sold him out.", SpeakerFaction.Vanguard);
+            else if (missionIndex == 3 && stage == 3 && !save.IsOperatorKia(SquadCallsigns.Officer))
+                Transmit("MAJ. ROURKE", "IRONWOOD-1", "Whatever's in that West Vault... remember I never wanted Phantom-04 left behind.", SpeakerFaction.Vanguard);
+            else if (missionIndex == 4 && stage == 3 && save.KiaCount == 0)
+                Transmit("KOZLOWSKI", "WRAITH-2", "All four of Vanguard-09 still breathing on Blackcrest Peak! Chen's worst nightmare.", SpeakerFaction.Vanguard);
+            else if (missionIndex == 5 && stage == 3 && save.KiaCount == 0)
+                Transmit("DIR. CHEN", "AEGIS-ACTUAL", "You dragged all three ghosts into my Citadel, Vance? Impressive—and pointless.", SpeakerFaction.Traitor);
         }
 
         public static void NotifyMissionDeployed()
@@ -886,17 +1124,16 @@ namespace Core
         {
             var save = SaveManager.EnsureInstance();
             var sb = new StringBuilder();
-            sb.Append("<b>CASUALTY LEDGER:</b> PHANTOM-04 [K.I.A. IN KARST-4]");
-            if (save.IsOperatorKia(SquadCallsigns.Recon)) sb.Append(" · WRAITH-2 KOZLOWSKI [K.I.A.]");
-            if (save.IsOperatorKia(SquadCallsigns.Breacher)) sb.Append(" · SPARK-3 REYES [K.I.A.]");
-            if (save.IsOperatorKia(SquadCallsigns.Officer)) sb.Append(" · IRONWOOD-1 ROURKE [K.I.A.]");
+            var danielStatus = save.LastEndingChoice == CampaignEndingKind.VanguardUnbroken
+                ? "CPL. DANIEL VANCE [RESCUED ALIVE]"
+                : (save.IsDanielAliveRevealed ? "CPL. DANIEL VANCE [SUB-CELL 04]" : "PHANTOM-04 [KARST-4]");
+            sb.Append($"<b>CASUALTY LEDGER:</b> {danielStatus}");
+            sb.Append(save.IsOperatorKia(SquadCallsigns.Recon) ? " · WRAITH-2 KOZLOWSKI [K.I.A.]" : " · WRAITH-2 [ACTIVE]");
+            sb.Append(save.IsOperatorKia(SquadCallsigns.Breacher) ? " · SPARK-3 REYES [K.I.A.]" : " · SPARK-3 [ACTIVE]");
+            sb.Append(save.IsOperatorKia(SquadCallsigns.Officer) ? " · IRONWOOD-1 ROURKE [K.I.A.]" : " · IRONWOOD-1 [ACTIVE]");
             if (!victory)
             {
                 sb.Append(" · NOMAD-1 VANCE [M.I.A./K.I.A.]");
-            }
-            else if (save.KiaCount == 0)
-            {
-                sb.Append(" · VANGUARD-09 [0 KIA THIS SECTOR]");
             }
             return sb.ToString();
         }
@@ -909,13 +1146,23 @@ namespace Core
             {
                 return m switch
                 {
-                    1 => $"BLACKWATER PIER CLEARED ({kills} HOSTILES KIA) — Command called Broken Arrow onto their own pier. Spec. Marek Kozlowski ('WRAITH-2') defended the EW jamming array through the shelling so the boat slipped out.",
-                    2 => $"IRON CORRIDOR BREACHED ({kills} HOSTILES KIA) — Train #774 derailed and Kastner's railgun wrecked. Cpl. Elena Reyes ('SPARK-3') shoved the failing bulkhead piston open inside collapsing rock so Rourke and Julian made North Gorge.",
-                    3 => $"KESTREL SUB-STATION ESCAPED ({kills} HOSTILES KIA) — Volkov fell and ROE-9 exposed Owen Rourke's tragic countersignature on Karst-4. In Halon gas, Major Rourke chose to hold the lift's external override so Julian lived to end Chen.",
-                    4 => $"BLACKCREST SUMMIT BROKEN ({kills} HOSTILES KIA) — Col. Radek and APEX-01 shattered. Before orbital fire flattened the mountain pad, Vance ripped Marcus Chen's Washington AEON Citadel telemetry and diverted VALKYRIE-6 south.",
-                    _ => save.LastEndingChoice == CampaignEndingKind.BroadcastBlackout
-                        ? $"ENDING A // SCORCHED BLACKOUT BROADCAST ({kills} HOSTILES KIA) — With Dir. Chen dead inside his own Citadel, Vance broadcast the full unredacted Karst-4 & Phantom-04 ledger to every global wire. Senate indictments dropped within an hour; Daniel, Marek, Elena, and Owen were cleared."
-                        : $"ENDING B // SILENT PROTOCOL SEALED ({kills} HOSTILES KIA) — With Dir. Chen eliminated, Vance pulled the AEON kill-switch silently to keep NATO coalitions intact. Only four brass dogtags riding home in Valkyrie-6 know what Blackout Ledger truly cost."
+                    1 => save.GetActChoice(1) == 1
+                        ? $"BLACKWATER PIER CLEARED ({kills} HOSTILES KIA) — Vanguard-09 held the quay through Broken Arrow shelling, extracting Spec. Marek Kozlowski ('WRAITH-2') alive aboard the gunboat."
+                        : $"BLACKWATER PIER CLEARED ({kills} HOSTILES KIA) — Command called Broken Arrow onto their own pier. Spec. Marek Kozlowski ('WRAITH-2') defended the EW jamming array through the shelling so the boat slipped out.",
+                    2 => save.GetActChoice(2) == 1
+                        ? $"IRON CORRIDOR BREACHED ({kills} HOSTILES KIA) — Train #774 derailed and Kastner's railgun wrecked. Vance blew the jammed piston and dragged Cpl. Elena Reyes ('SPARK-3') alive into North Gorge."
+                        : $"IRON CORRIDOR BREACHED ({kills} HOSTILES KIA) — Train #774 derailed and Kastner's railgun wrecked. Cpl. Elena Reyes ('SPARK-3') shoved the failing bulkhead piston open inside collapsing rock so Julian escaped with Kastner's drive.",
+                    3 => save.GetActChoice(3) == 1
+                        ? $"KESTREL SUB-STATION ESCAPED ({kills} HOSTILES KIA) — Volkov fell and ROE-9 exposed Owen Rourke's countersignature. Choosing forgiveness over vengeance, Julian pulled Major Rourke out of the Halon gas alive."
+                        : $"KESTREL SUB-STATION ESCAPED ({kills} HOSTILES KIA) — Volkov fell and ROE-9 exposed Owen Rourke's tragic countersignature on Karst-4. In Halon gas, Major Rourke held the lift's external override so Julian lived to end Chen.",
+                    4 => $"BLACKCREST SUMMIT BROKEN ({kills} HOSTILES KIA) — Col. Radek shattered. Radek's blackbox revealed the truth: Cpl. Daniel Vance is ALIVE in AEON Sub-Cell 04. Valkyrie-6 diverted for Washington.",
+                    _ => save.LastEndingChoice switch
+                    {
+                        CampaignEndingKind.VanguardUnbroken => $"TRUE ENDING C // VANGUARD UNBROKEN ({kills} HOSTILES KIA) — With Marek, Elena, and Owen fighting beside him, Julian breached Sub-Cell 04, rescued Cpl. Daniel Vance alive, and broadcast the unredacted Karst-4 ledger worldwide. All five operators flew home on Valkyrie-6.",
+                        CampaignEndingKind.GhostOfKarst4 => $"DARK ENDING D // GHOST OF KARST-4 ({kills} HOSTILES KIA) — Everyone he fought beside is gone. With Chen dead, Julian burned the AEON core to ash and vanished into the Washington rain—no flag, no name, no forgiveness.",
+                        CampaignEndingKind.BroadcastBlackout => $"ENDING A // SCORCHED BLACKOUT BROADCAST ({kills} HOSTILES KIA) — With Dir. Chen dead inside his own Citadel, Vance broadcast the full unredacted Karst-4 & Phantom-04 ledger to every global wire. Senate indictments dropped within an hour.",
+                        _ => $"ENDING B // SILENT PROTOCOL SEALED ({kills} HOSTILES KIA) — With Dir. Chen eliminated, Vance pulled the AEON kill-switch silently to keep NATO coalitions intact, carrying the cost of Blackout Ledger home in silence."
+                    }
                 };
             }
 
@@ -1125,7 +1372,13 @@ namespace Core
                 case 1:
                     sb.AppendLine("<b>JSOC ROSTER // VANGUARD-09 & COMMAND NET</b>");
                     sb.AppendLine();
-                    sb.AppendLine("<color=#42A5F5><b>NOMAD-1 // SGT. JULIAN VANCE</b></color> — Fireteam Lead. Brother Cpl. Daniel Vance (Phantom-04) killed under forged strike ROE-9.");
+                    sb.AppendLine("<color=#42A5F5><b>NOMAD-1 // SGT. JULIAN VANCE</b></color> — Fireteam Lead. Searching for the truth behind brother Cpl. Daniel Vance (Phantom-04).");
+                    var danielBio = save.LastEndingChoice == CampaignEndingKind.VanguardUnbroken
+                        ? "<color=#49C96E><b>PHANTOM-04 // CPL. DANIEL VANCE [RESCUED ALIVE]</b></color> — Pulled alive from AEON Sub-Cell 04 by Vanguard-09."
+                        : (save.IsDanielAliveRevealed
+                            ? "<color=#F2A72E><b>PHANTOM-04 // CPL. DANIEL VANCE [ALIVE // SUB-CELL 04]</b></color> — Beacon cut by Chen 32s before evac; held in AEON Blacksite."
+                            : "<color=#A6926F><b>PHANTOM-04 // CPL. DANIEL VANCE [M.I.A. // KARST-4]</b></color> — Presumed lost under forged strike ROE-9.");
+                    sb.AppendLine(danielBio);
                     sb.AppendLine(StatusTag(save, SquadCallsigns.Officer, cleared, 3, "#42A5F5", "IRONWOOD-1 // MAJ. OWEN ROURKE", "Field CO. Reluctantly countersigned Karst-4 strike key believing Phantom-04 was lost."));
                     sb.AppendLine(StatusTag(save, SquadCallsigns.Recon, cleared, 1, "#42A5F5", "WRAITH-2 // SPEC. MAREK KOZLOWSKI", "EW/Recon Marksman. Holds Blackwater radar jammer under friendly-fire barrage."));
                     sb.AppendLine(StatusTag(save, SquadCallsigns.Breacher, cleared, 2, "#42A5F5", "SPARK-3 // CPL. ELENA REYES", "Demolitions Breacher. Overrides crumbling Amber Gorge blast shutters manually."));
@@ -1157,13 +1410,13 @@ namespace Core
                 default:
                     var endingLabel = save.LastEndingChoice switch
                     {
+                        CampaignEndingKind.VanguardUnbroken => "<color=#45CC73>TRUE ENDING C: VANGUARD UNBROKEN (ALL SAVED)</color>",
+                        CampaignEndingKind.GhostOfKarst4 => "<color=#D6453A>DARK ENDING D: GHOST OF KARST-4</color>",
                         CampaignEndingKind.BroadcastBlackout => "<color=#49C96E>ENDING A: SCORCHED BLACKOUT BROADCAST</color>",
                         CampaignEndingKind.SilentKillSwitch => "<color=#F2A72E>ENDING B: SILENT BURIAL / LEDGER SEALED</color>",
-                        _ => "<color=#A6926F>OPERATION PENDING RESOLUTION</color>"
+                        _ => "<color=#A6926F>OPERATION PENDING RESOLUTION (SAVE ALL 3 + SUB-CELL 04 FOR TRUE ENDING)</color>"
                     };
-                    var kiaTotal = (save.IsOperatorKia(SquadCallsigns.Recon) || cleared >= 1 ? 1 : 0)
-                        + (save.IsOperatorKia(SquadCallsigns.Breacher) || cleared >= 2 ? 1 : 0)
-                        + (save.IsOperatorKia(SquadCallsigns.Officer) || cleared >= 3 ? 1 : 0);
+                    var kiaTotal = save.KiaCount;
                     sb.AppendLine($"<b>AFTER-ACTION LEDGER // PROTOCOL ZERO</b>  |  ACTS: {cleared}/{CampaignMissionCount}  |  KIA ROSTER: {kiaTotal}/3  |  {endingLabel}");
                     sb.AppendLine();
                     sb.AppendLine("<b>ACT I — BLACKWATER PIER (K4-09 DOCK SWEEP)</b>");
@@ -1203,7 +1456,7 @@ namespace Core
 
         private static string StatusTag(SaveManager save, string tag, int cleared, int minClearedAct, string aliveHex, string label, string bio)
         {
-            var dead = save.IsOperatorKia(tag) || cleared >= minClearedAct;
+            var dead = !save.IsOperatorSavedByChoice(tag) && (save.IsOperatorKia(tag) || cleared >= minClearedAct);
             return dead
                 ? $"<color=#D6453A><b>{label} [K.I.A.]</b></color> — {bio}"
                 : $"<color={aliveHex}><b>{label} [ACTIVE]</b></color> — {bio}";

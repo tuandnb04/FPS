@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Core;
 using UnityEngine;
 using UnityEngine.Pool;
+using UnityEngine.SceneManagement;
 
 namespace Combat
 {
@@ -11,13 +12,30 @@ namespace Combat
     /// </summary>
     public sealed class DroppedMagazine : MonoBehaviour
     {
+        private readonly struct BakedMagVisual
+        {
+            public readonly Mesh Mesh;
+            public readonly Material[] Materials;
+            public readonly bool IsRuntimeGenerated;
+
+            public BakedMagVisual(Mesh mesh, Material[] materials, bool isRuntimeGenerated)
+            {
+                Mesh = mesh;
+                Materials = materials;
+                IsRuntimeGenerated = isRuntimeGenerated;
+            }
+        }
+
         private static readonly List<DroppedMagazine> ActiveInstances = new(64);
+        private static readonly Dictionary<Transform, BakedMagVisual> BakedVisualCache = new(32);
+        private static bool _sceneHookRegistered;
         private static ObjectPool<DroppedMagazine> _pool;
         private static Transform _poolParent;
         private static Material _defaultMat;
         private static Material _brassCasingMat;
         private static Material _shotgunHullMat;
         private static Mesh _casingCylinderMesh;
+        private static readonly Material[] SingleMatBuffer = new Material[1];
 
         private MeshFilter _meshFilter;
         private MeshRenderer _meshRenderer;
@@ -32,9 +50,137 @@ namespace Combat
         public static int ActiveCount => ActiveInstances.Count;
         public static int TotalShellCasingsSpawned { get; private set; }
 
+        public static bool TryGetBakedVisualMesh(Transform magVisual, out Mesh mesh, out Material[] materials)
+        {
+            mesh = null;
+            materials = null;
+            if (magVisual == null) return false;
+
+            if (!_sceneHookRegistered)
+            {
+                _sceneHookRegistered = true;
+                SceneManager.activeSceneChanged += OnActiveSceneChanged;
+            }
+
+            if (BakedVisualCache.TryGetValue(magVisual, out var cached) && cached.Mesh != null)
+            {
+                mesh = cached.Mesh;
+                materials = cached.Materials;
+                return true;
+            }
+
+            var filters = magVisual.GetComponentsInChildren<MeshFilter>(true);
+            if (filters == null || filters.Length == 0) return false;
+
+            if (filters.Length == 1 && filters[0] != null && filters[0].transform == magVisual && filters[0].sharedMesh != null)
+            {
+                mesh = filters[0].sharedMesh;
+                var rootMr = magVisual.GetComponent<MeshRenderer>();
+                var sharedMats = rootMr != null ? rootMr.sharedMaterials : null;
+                if (sharedMats == null || sharedMats.Length == 0)
+                {
+                    var single = rootMr != null ? rootMr.sharedMaterial : null;
+                    sharedMats = single != null ? new[] { single } : System.Array.Empty<Material>();
+                }
+                materials = sharedMats;
+                BakedVisualCache[magVisual] = new BakedMagVisual(mesh, materials, isRuntimeGenerated: false);
+                return true;
+            }
+
+            var combines = new List<CombineInstance>(filters.Length * 2);
+            var collectedMats = new List<Material>(filters.Length * 2);
+            var rootWorldToLocal = magVisual.worldToLocalMatrix;
+            Material firstMat = null;
+            var allSameMaterial = true;
+
+            for (var i = 0; i < filters.Length; i++)
+            {
+                var mf = filters[i];
+                if (mf == null || mf.sharedMesh == null || !mf.sharedMesh.isReadable) continue;
+
+                var childToRoot = rootWorldToLocal * mf.transform.localToWorldMatrix;
+                var mr = mf.GetComponent<MeshRenderer>();
+                var mrMats = mr != null ? mr.sharedMaterials : null;
+                var fallbackSingle = mr != null ? mr.sharedMaterial : null;
+                var subMeshCount = mf.sharedMesh.subMeshCount;
+
+                for (var sub = 0; sub < subMeshCount; sub++)
+                {
+                    Material subMat = null;
+                    if (mrMats != null && sub < mrMats.Length) subMat = mrMats[sub];
+                    if (subMat == null) subMat = fallbackSingle;
+
+                    if (combines.Count == 0)
+                    {
+                        firstMat = subMat;
+                    }
+                    else if (subMat != firstMat)
+                    {
+                        allSameMaterial = false;
+                    }
+
+                    combines.Add(new CombineInstance
+                    {
+                        mesh = mf.sharedMesh,
+                        subMeshIndex = sub,
+                        transform = childToRoot
+                    });
+                    collectedMats.Add(subMat);
+                }
+            }
+
+            if (combines.Count == 0) return false;
+
+            var combined = new Mesh
+            {
+                name = magVisual.name + "_BakedMagRuntime"
+            };
+            if (allSameMaterial)
+            {
+                combined.CombineMeshes(combines.ToArray(), mergeSubMeshes: true, useMatrices: true);
+                materials = firstMat != null ? new[] { firstMat } : System.Array.Empty<Material>();
+            }
+            else
+            {
+                combined.CombineMeshes(combines.ToArray(), mergeSubMeshes: false, useMatrices: true);
+                materials = collectedMats.ToArray();
+            }
+            combined.RecalculateBounds();
+
+            mesh = combined;
+            BakedVisualCache[magVisual] = new BakedMagVisual(mesh, materials, isRuntimeGenerated: true);
+            return true;
+        }
+
+        private static void OnActiveSceneChanged(Scene _, Scene __)
+        {
+            foreach (var kvp in BakedVisualCache)
+            {
+                if (kvp.Value.IsRuntimeGenerated && kvp.Value.Mesh != null)
+                {
+                    Destroy(kvp.Value.Mesh);
+                }
+            }
+            BakedVisualCache.Clear();
+            ActiveInstances.Clear();
+            TotalShellCasingsSpawned = 0;
+        }
+
         public static DroppedMagazine Spawn(
             Mesh magMesh,
             Material magMaterial,
+            Vector3 worldPos,
+            Quaternion worldRot,
+            Vector3 ejectionVel,
+            Vector3? customScale = null)
+        {
+            return SpawnInternal(magMesh, magMaterial, null, worldPos, worldRot, ejectionVel, customScale);
+        }
+
+        private static DroppedMagazine SpawnInternal(
+            Mesh magMesh,
+            Material magMaterial,
+            Material[] magMaterials,
             Vector3 worldPos,
             Quaternion worldRot,
             Vector3 ejectionVel,
@@ -50,7 +196,7 @@ namespace Combat
             }
             if (instance == null) return null;
 
-            instance.Activate(magMesh, magMaterial, worldPos, worldRot, ejectionVel, customScale);
+            instance.Activate(magMesh, magMaterial, worldPos, worldRot, ejectionVel, customScale, magMaterials);
             if (!ActiveInstances.Contains(instance))
             {
                 ActiveInstances.Add(instance);
@@ -68,22 +214,35 @@ namespace Combat
         {
             var mesh = fallbackMesh;
             var mat = fallbackMat;
+            Material[] mats = null;
             var spawnPos = fallbackPos;
             var spawnRot = fallbackRot;
             Vector3? spawnScale = null;
 
             if (magVisual != null)
             {
-                var mf = magVisual.GetComponentInChildren<MeshFilter>(true);
-                var mr = magVisual.GetComponentInChildren<MeshRenderer>(true);
-                if (mf != null && mf.sharedMesh != null) mesh = mf.sharedMesh;
-                if (mr != null && mr.sharedMaterial != null) mat = mr.sharedMaterial;
+                if (TryGetBakedVisualMesh(magVisual, out var bakedMesh, out var bakedMats) && bakedMesh != null)
+                {
+                    mesh = bakedMesh;
+                    mats = bakedMats;
+                    if (bakedMats != null && bakedMats.Length > 0 && bakedMats[0] != null)
+                    {
+                        mat = bakedMats[0];
+                    }
+                }
+                else
+                {
+                    var mf = magVisual.GetComponentInChildren<MeshFilter>(true);
+                    var mr = magVisual.GetComponentInChildren<MeshRenderer>(true);
+                    if (mf != null && mf.sharedMesh != null) mesh = mf.sharedMesh;
+                    if (mr != null && mr.sharedMaterial != null) mat = mr.sharedMaterial;
+                }
                 spawnPos = magVisual.position;
                 spawnRot = magVisual.rotation;
                 spawnScale = magVisual.lossyScale;
             }
 
-            return Spawn(mesh, mat, spawnPos, spawnRot, ejectionVel, spawnScale);
+            return SpawnInternal(mesh, mat, mats, spawnPos, spawnRot, ejectionVel, spawnScale);
         }
 
         public static void SpawnShellCasing(
@@ -134,6 +293,11 @@ namespace Combat
 
         private static void EnsurePool()
         {
+            if (!_sceneHookRegistered)
+            {
+                _sceneHookRegistered = true;
+                SceneManager.activeSceneChanged += OnActiveSceneChanged;
+            }
             if (_poolParent != null && _pool != null) return;
 
             ActiveInstances.Clear();
@@ -228,9 +392,11 @@ namespace Combat
             if (_meshFilter != null) _meshFilter.sharedMesh = (isShotgunShell && customMesh != null) ? customMesh : GetCasingMesh();
             if (_meshRenderer != null)
             {
-                _meshRenderer.sharedMaterial = isShotgunShell
+                var casingMat = isShotgunShell
                     ? (customMat != null ? customMat : (_shotgunHullMat != null ? _shotgunHullMat : _defaultMat))
                     : (_brassCasingMat != null ? _brassCasingMat : _defaultMat);
+                SingleMatBuffer[0] = casingMat;
+                _meshRenderer.sharedMaterials = SingleMatBuffer;
             }
 
             _baseScale = isShotgunShell
@@ -256,7 +422,8 @@ namespace Combat
             Vector3 worldPos,
             Quaternion worldRot,
             Vector3 ejectionVel,
-            Vector3? customScale = null)
+            Vector3? customScale = null,
+            Material[] customMaterials = null)
         {
             transform.SetPositionAndRotation(worldPos, worldRot);
             if (_meshFilter != null)
@@ -274,7 +441,15 @@ namespace Combat
             }
             if (_meshRenderer != null)
             {
-                _meshRenderer.sharedMaterial = magMaterial != null ? magMaterial : _defaultMat;
+                if (customMaterials != null && customMaterials.Length > 0)
+                {
+                    _meshRenderer.sharedMaterials = customMaterials;
+                }
+                else
+                {
+                    SingleMatBuffer[0] = magMaterial != null ? magMaterial : _defaultMat;
+                    _meshRenderer.sharedMaterials = SingleMatBuffer;
+                }
             }
 
             transform.localScale = _baseScale;
@@ -324,7 +499,7 @@ namespace Combat
                         _angularVel = Vector3.zero;
                         _settled = true;
                         var euler = transform.eulerAngles;
-                        transform.rotation = Quaternion.Euler(90f, euler.y, 0f);
+                        transform.rotation = Quaternion.Euler(0f, euler.y, 90f);
                     }
                 }
                 transform.position = nextPos;

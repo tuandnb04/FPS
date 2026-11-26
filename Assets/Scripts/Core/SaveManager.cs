@@ -28,6 +28,11 @@ namespace Core
         public List<string> discoveredIntelIds = new();
         public List<string> kiaOperators = new();
         public int lastEndingChoice;
+        public int act1Choice;
+        public int act2Choice;
+        public int act3Choice;
+        public int act4Choice;
+        public bool danielAliveRevealed;
 
         public string checksum = string.Empty;
     }
@@ -47,6 +52,8 @@ namespace Core
 
         private GameSaveData _data = new();
         private bool _isLoaded;
+        private bool _saveDirty;
+        private float _dirtySaveTimer;
 
         public GameSaveData Data
         {
@@ -61,6 +68,8 @@ namespace Core
 
         public static SaveManager EnsureInstance()
         {
+            if (Instance != null) return Instance;
+            Instance = FindAnyObjectByType<SaveManager>(FindObjectsInactive.Include);
             if (Instance != null) return Instance;
             var go = GameObject.Find("GameSystems");
             if (go == null) go = new GameObject("GameSystems");
@@ -119,12 +128,53 @@ namespace Core
 
         public int KiaCount => Data.kiaOperators != null ? Data.kiaOperators.Count : 0;
 
-        public CampaignEndingKind LastEndingChoice => (CampaignEndingKind)Mathf.Clamp(Data.lastEndingChoice, 0, 2);
+        public CampaignEndingKind LastEndingChoice => (CampaignEndingKind)Mathf.Clamp(Data.lastEndingChoice, 0, 4);
 
         public void RecordEndingChoice(CampaignEndingKind choice)
         {
             Data.lastEndingChoice = (int)choice;
             Save();
+        }
+
+        public bool IsDanielAliveRevealed => Data.danielAliveRevealed;
+
+        public void MarkDanielAliveRevealed()
+        {
+            if (Data.danielAliveRevealed) return;
+            Data.danielAliveRevealed = true;
+            Save();
+        }
+
+        public int GetActChoice(int missionIndex)
+        {
+            return missionIndex switch
+            {
+                1 => Data.act1Choice,
+                2 => Data.act2Choice,
+                3 => Data.act3Choice,
+                4 => Data.act4Choice,
+                _ => 0
+            };
+        }
+
+        public void RecordActChoice(int missionIndex, int optionIndex)
+        {
+            switch (missionIndex)
+            {
+                case 1: Data.act1Choice = optionIndex; break;
+                case 2: Data.act2Choice = optionIndex; break;
+                case 3: Data.act3Choice = optionIndex; break;
+                case 4: Data.act4Choice = optionIndex; break;
+            }
+            Save();
+        }
+
+        public bool IsOperatorSavedByChoice(string roleTag)
+        {
+            if (roleTag == SquadCallsigns.Recon) return Data.act1Choice == 1;
+            if (roleTag == SquadCallsigns.Breacher) return Data.act2Choice == 1;
+            if (roleTag == SquadCallsigns.Officer) return Data.act3Choice == 1;
+            return false;
         }
 
         public void SyncRosterForActEntry(int missionIndex, bool preserveExistingLosses)
@@ -133,22 +183,13 @@ namespace Core
             if (!preserveExistingLosses)
             {
                 Data.kiaOperators.Clear();
-                if (missionIndex >= 2 && !Data.kiaOperators.Contains(SquadCallsigns.Recon))
-                    Data.kiaOperators.Add(SquadCallsigns.Recon);
-                if (missionIndex >= 3 && !Data.kiaOperators.Contains(SquadCallsigns.Breacher))
-                    Data.kiaOperators.Add(SquadCallsigns.Breacher);
-                if (missionIndex >= 4 && !Data.kiaOperators.Contains(SquadCallsigns.Officer))
-                    Data.kiaOperators.Add(SquadCallsigns.Officer);
             }
-            else
-            {
-                if (missionIndex >= 2 && !Data.kiaOperators.Contains(SquadCallsigns.Recon))
-                    Data.kiaOperators.Add(SquadCallsigns.Recon);
-                if (missionIndex >= 3 && !Data.kiaOperators.Contains(SquadCallsigns.Breacher))
-                    Data.kiaOperators.Add(SquadCallsigns.Breacher);
-                if (missionIndex >= 4 && !Data.kiaOperators.Contains(SquadCallsigns.Officer))
-                    Data.kiaOperators.Add(SquadCallsigns.Officer);
-            }
+            if (missionIndex >= 2 && Data.act1Choice != 1 && !Data.kiaOperators.Contains(SquadCallsigns.Recon))
+                Data.kiaOperators.Add(SquadCallsigns.Recon);
+            if (missionIndex >= 3 && Data.act2Choice != 1 && !Data.kiaOperators.Contains(SquadCallsigns.Breacher))
+                Data.kiaOperators.Add(SquadCallsigns.Breacher);
+            if (missionIndex >= 4 && Data.act3Choice != 1 && !Data.kiaOperators.Contains(SquadCallsigns.Officer))
+                Data.kiaOperators.Add(SquadCallsigns.Officer);
             Save();
         }
 
@@ -157,6 +198,11 @@ namespace Core
             Data.kiaOperators ??= new List<string>();
             Data.kiaOperators.Clear();
             Data.lastEndingChoice = 0;
+            Data.act1Choice = 0;
+            Data.act2Choice = 0;
+            Data.act3Choice = 0;
+            Data.act4Choice = 0;
+            Data.danielAliveRevealed = false;
             Save();
         }
 
@@ -171,8 +217,34 @@ namespace Core
             Load();
         }
 
+        private void Update()
+        {
+            if (!_saveDirty) return;
+            _dirtySaveTimer -= Time.unscaledDeltaTime;
+            if (_dirtySaveTimer <= 0f)
+            {
+                Save();
+            }
+        }
+
+        private void OnApplicationPause(bool paused)
+        {
+            if (paused) FlushIfDirty();
+        }
+
+        private void OnApplicationQuit()
+        {
+            FlushIfDirty();
+        }
+
+        public void FlushIfDirty()
+        {
+            if (_saveDirty) Save();
+        }
+
         private void OnDestroy()
         {
+            FlushIfDirty();
             if (Instance == this)
             {
                 Instance = null;
@@ -203,6 +275,8 @@ namespace Core
 
         public void Save()
         {
+            _saveDirty = false;
+            _dirtySaveTimer = 0f;
             if (!_isLoaded && _data == null) _data = CreateFreshData();
             NormalizeLists(_data);
             _data.checksum = ComputeChecksum(_data);
@@ -241,7 +315,8 @@ namespace Core
         {
             if (amount <= 0) return;
             Data.credits += amount;
-            Save();
+            _saveDirty = true;
+            _dirtySaveTimer = 1.5f;
         }
 
         public static int GetUpgradeCost(int currentRank)
@@ -287,6 +362,10 @@ namespace Core
 
         public bool IsWeaponUnlocked(int id)
         {
+            if (ShootingRangeController.IsShootingRangeActive)
+            {
+                return id is >= 0 and < WeaponCount;
+            }
             return Data.unlockedWeapons.Contains(id);
         }
 

@@ -125,6 +125,10 @@ namespace Camera
             TopDownCameraRig.Instance?.SetCutsceneOverride(false);
             UIManager.Instance?.HideCutsceneOverlayImmediate();
             CurrentStampText = string.Empty;
+            _lastStampCharCount = -1;
+            _lastStampSource = null;
+            _lastStampSpeaker = null;
+            _lastStampCaption = null;
         }
 
         public void OpenGateImmediate(int gateIndex)
@@ -499,6 +503,10 @@ namespace Camera
         }
 
         private static UnityEngine.Camera _cachedCutsceneCam;
+        private int _lastStampCharCount = -1;
+        private string _lastStampSource;
+        private string _lastStampSpeaker;
+        private string _lastStampCaption;
 
         private static void ApplyCameraPose(Vector3 pos, Quaternion rot, float fov)
         {
@@ -511,6 +519,17 @@ namespace Camera
         private void UpdateTypewriterUI(string fullStamp, string speaker, string caption, float stampProgress)
         {
             var chars = Mathf.Clamp(Mathf.RoundToInt(fullStamp.Length * stampProgress), 0, fullStamp.Length);
+            if (chars == _lastStampCharCount
+                && string.Equals(fullStamp, _lastStampSource, StringComparison.Ordinal)
+                && string.Equals(speaker, _lastStampSpeaker, StringComparison.Ordinal)
+                && string.Equals(caption, _lastStampCaption, StringComparison.Ordinal))
+            {
+                return;
+            }
+            _lastStampCharCount = chars;
+            _lastStampSource = fullStamp;
+            _lastStampSpeaker = speaker;
+            _lastStampCaption = caption;
             var partial = fullStamp.Substring(0, chars);
             CurrentStampText = partial;
             UIManager.Instance?.UpdateCutsceneText(partial, speaker, caption);

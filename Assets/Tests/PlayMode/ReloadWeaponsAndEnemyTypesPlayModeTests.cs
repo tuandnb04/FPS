@@ -21,6 +21,7 @@ namespace FPS.Tests.PlayMode
         private int _savedWeapon;
         private int _savedFirepowerRank;
         private int _savedArmorRank;
+        private int _savedThrusterRank;
         private List<int> _savedUnlockedWeapons;
 
         [TearDown]
@@ -36,6 +37,7 @@ namespace FPS.Tests.PlayMode
                 save.Data.selectedWeapon = _savedWeapon;
                 save.Data.firepowerRank = _savedFirepowerRank;
                 save.Data.armorRank = _savedArmorRank;
+                save.Data.thrusterRank = _savedThrusterRank;
                 save.Data.unlockedWeapons = new List<int>(_savedUnlockedWeapons);
                 save.Save();
             }
@@ -167,16 +169,19 @@ namespace FPS.Tests.PlayMode
             _savedWeapon = save.Data.selectedWeapon;
             _savedFirepowerRank = save.Data.firepowerRank;
             _savedArmorRank = save.Data.armorRank;
+            _savedThrusterRank = save.Data.thrusterRank;
             _savedUnlockedWeapons = new List<int>(save.Data.unlockedWeapons);
             save.ResetCampaignRoster();
             save.Data.firepowerRank = 0;
             save.Data.armorRank = 0;
+            save.Data.thrusterRank = 0;
             save.Data.credits += 3000;
             Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.ScatterShotgun, 120));
             Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.HellfireLauncher, 280));
 
             GameManager.Instance.StartMission();
             yield return new WaitForSeconds(0.20f);
+            EnemySpawner.Instance?.ResetAndClearAll();
 
             var player = PlayerController.Instance;
             Assert.IsNotNull(player);
@@ -187,8 +192,9 @@ namespace FPS.Tests.PlayMode
             var m4MagVisual = player.transform.Find("VisualRoot/WeaponAnchor/Weapon_PulseRifle/WeaponMagVisual")?.gameObject;
             Assert.IsNotNull(m4MagVisual, "M4A1 should have a detachable WeaponMagVisual child.");
             Assert.IsTrue(m4MagVisual.activeSelf);
-            var m4MagMesh = m4MagVisual.GetComponent<MeshFilter>()?.sharedMesh;
-            var m4MagMat = m4MagVisual.GetComponent<MeshRenderer>()?.sharedMaterial;
+            Assert.IsTrue(DroppedMagazine.TryGetBakedVisualMesh(m4MagVisual.transform, out var m4MagMesh, out var m4MagMats),
+                "M4A1 WeaponMagVisual should bake cleanly into a runtime magazine mesh.");
+            var m4MagMat = m4MagMats != null && m4MagMats.Length > 0 ? m4MagMats[0] : null;
             var m4MagScale = m4MagVisual.transform.lossyScale;
 
             Assert.IsTrue(player.Weapon.TryFire(true, Vector3.forward));
@@ -203,6 +209,7 @@ namespace FPS.Tests.PlayMode
             var droppedMat = droppedMag.GetComponent<MeshRenderer>()?.sharedMaterial;
             Assert.AreSame(m4MagMesh, droppedMesh, "Dropped magazine mesh MUST match WeaponMagVisual mesh 1:1.");
             Assert.AreSame(m4MagMat, droppedMat, "Dropped magazine material MUST match WeaponMagVisual material 1:1.");
+            Assert.Less(droppedMesh.bounds.size.magnitude, 0.55f, "Dropped magazine mesh must bake child transforms (556545), never spawn a raw 1m cube.");
             Assert.LessOrEqual(Vector3.Distance(m4MagScale, droppedMag.transform.localScale), 0.02f, "Dropped magazine initial scale must match WeaponMagVisual scale.");
 
             yield return new WaitForSeconds(1.25f);
@@ -303,19 +310,26 @@ namespace FPS.Tests.PlayMode
                 var shotDir = new Vector3(player.transform.forward.x, 0f, player.transform.forward.z);
                 shotDir = shotDir.sqrMagnitude > 0.001f ? shotDir.normalized : Vector3.forward;
 
-                var existing = new HashSet<Projectile>(Object.FindObjectsByType<Projectile>());
+                var snapshotBuffer = new List<Projectile.ActiveProjectileInfo>(32);
+                Projectile.CopyActiveSnapshots(snapshotBuffer);
+                var existing = new HashSet<int>();
+                foreach (var snap in snapshotBuffer) existing.Add(snap.Id);
                 Assert.IsTrue(player.Weapon.TryFire(true, shotDir), $"Expected {weaponType} TryFire to succeed after cooldown.");
 
-                Projectile spawned = null;
-                foreach (var p in Object.FindObjectsByType<Projectile>())
+                Projectile.CopyActiveSnapshots(snapshotBuffer);
+                Projectile.ActiveProjectileInfo spawned = default;
+                var foundSpawned = false;
+                foreach (var snap in snapshotBuffer)
                 {
-                    if (!existing.Contains(p))
+                    if (!existing.Contains(snap.Id))
                     {
-                        spawned = p;
+                        spawned = snap;
+                        foundSpawned = true;
                         break;
                     }
                 }
-                Assert.IsNotNull(spawned, $"Expected firing {weaponType} to spawn a Projectile.");
+                Assert.IsTrue(foundSpawned, $"Expected firing {weaponType} to spawn an instanced Projectile.");
+                Assert.IsNull(GameObject.Find("Projectile_Bolt"), "Instanced projectiles must not create per-bullet GameObjects.");
 
                 var goName = weaponType switch
                 {
@@ -333,42 +347,40 @@ namespace FPS.Tests.PlayMode
                 var tipProj = Vector3.Dot(activeTip.position, shotDir);
                 var gripProj = Vector3.Dot(leftGrip.position, shotDir);
                 Assert.Greater(tipProj, gripProj + 0.12f, $"{weaponType} MuzzleTip must stay well ahead of LeftHandGrip.");
-                Assert.LessOrEqual(Vector3.Distance(spawned.transform.position, activeTip.position), 0.05f,
+                Assert.LessOrEqual(Vector3.Distance(spawned.Position, activeTip.position), 0.05f,
                     $"{weaponType} Projectile spawn origin must align with MuzzleTip, not handguard.");
 
                 var flatBarrelFwd = new Vector3(activeTip.forward.x, 0f, activeTip.forward.z).normalized;
-                var flatProjFwd = new Vector3(spawned.transform.forward.x, 0f, spawned.transform.forward.z).normalized;
+                var flatProjFwd = new Vector3(spawned.Forward.x, 0f, spawned.Forward.z).normalized;
                 Assert.Less(Vector3.Angle(flatBarrelFwd, flatProjFwd), 0.1f,
                     $"{weaponType} Projectile trajectory must fly 100% straight along weapon barrel forward axis.");
 
-                var renderer = spawned.GetComponentInChildren<MeshRenderer>();
-                Assert.IsNotNull(renderer);
-                var mf = renderer.GetComponent<MeshFilter>();
-                var halfY = mf != null && mf.sharedMesh != null ? mf.sharedMesh.bounds.extents.y : 1f;
-                var visualTf = renderer.transform;
-                var bulletTailWorld = visualTf.position - visualTf.up * (halfY * visualTf.localScale.y);
-                var tailAheadOfMuzzle = Vector3.Dot(bulletTailWorld - activeTip.position, shotDir);
+                var tailAheadOfMuzzle = Vector3.Dot(spawned.TailWorldPosition - activeTip.position, shotDir);
                 Assert.GreaterOrEqual(tailAheadOfMuzzle, 0f,
                     $"{weaponType} tracer tail offset ({tailAheadOfMuzzle:F3}m) must start at/ahead of MuzzleTip instead of poking backward into the handguard.");
             }
 
             // Also verify enemy tracer emerges ahead of spawn origin rather than poking backward into enemy rifle handguard
-            var enemyExisting = new HashSet<Projectile>(Object.FindObjectsByType<Projectile>());
+            var enemySnapshotBuffer = new List<Projectile.ActiveProjectileInfo>(32);
+            Projectile.CopyActiveSnapshots(enemySnapshotBuffer);
+            var enemyExisting = new HashSet<int>();
+            foreach (var snap in enemySnapshotBuffer) enemyExisting.Add(snap.Id);
             var enemySpawn = player.transform.position + Vector3.right * 4f + Vector3.up * 1.2f;
             player.Weapon.SpawnEnemyProjectile(enemySpawn, Vector3.forward, 15f, 10f, Palette.EnemySecondary, new Vector3(0.06f, 0.34f, 0.06f), 1.5f);
-            Projectile enemyProj = null;
-            foreach (var p in Object.FindObjectsByType<Projectile>())
+            Projectile.CopyActiveSnapshots(enemySnapshotBuffer);
+            Projectile.ActiveProjectileInfo enemyProj = default;
+            var foundEnemyProj = false;
+            foreach (var snap in enemySnapshotBuffer)
             {
-                if (!enemyExisting.Contains(p))
+                if (!enemyExisting.Contains(snap.Id))
                 {
-                    enemyProj = p;
+                    enemyProj = snap;
+                    foundEnemyProj = true;
                     break;
                 }
             }
-            Assert.IsNotNull(enemyProj);
-            var enemyRenderer = enemyProj.GetComponentInChildren<MeshRenderer>();
-            Assert.IsNotNull(enemyRenderer);
-            Assert.GreaterOrEqual(enemyRenderer.bounds.min.z, enemySpawn.z,
+            Assert.IsTrue(foundEnemyProj);
+            Assert.GreaterOrEqual(enemyProj.TailWorldPosition.z, enemySpawn.z,
                 "Enemy tracer tail must start at/ahead of muzzle spawn origin.");
         }
 
@@ -553,19 +565,24 @@ namespace FPS.Tests.PlayMode
             var rifleSightEnd = sightLine.GetPosition(1);
             var rifleSightDir = new Vector3(rifleSightEnd.x - rifleSightStart.x, 0f, rifleSightEnd.z - rifleSightStart.z).normalized;
 
-            var existingBeforeRifle = new HashSet<Projectile>(Object.FindObjectsByType<Projectile>());
+            var rifleSnapshot = new List<Projectile.ActiveProjectileInfo>(32);
+            Projectile.CopyActiveSnapshots(rifleSnapshot);
+            var existingBeforeRifle = new HashSet<int>();
+            foreach (var snap in rifleSnapshot) existingBeforeRifle.Add(snap.Id);
             var casingsBefore = DroppedMagazine.TotalShellCasingsSpawned;
             Assert.IsTrue(player.Weapon.TryFire(true, Vector3.forward, aimTargetPt));
             Assert.Greater(DroppedMagazine.TotalShellCasingsSpawned, casingsBefore, "Ballistic weapons must eject brass shell casings.");
             Assert.Greater(player.Weapon.CurrentSpreadBloom, 0.1f, "Continuous firing must accumulate dynamic spread bloom.");
 
-            Projectile rifleProj = null;
-            foreach (var p in Object.FindObjectsByType<Projectile>())
+            Projectile.CopyActiveSnapshots(rifleSnapshot);
+            Projectile.ActiveProjectileInfo rifleProj = default;
+            var foundRifleProj = false;
+            foreach (var snap in rifleSnapshot)
             {
-                if (!existingBeforeRifle.Contains(p)) { rifleProj = p; break; }
+                if (!existingBeforeRifle.Contains(snap.Id)) { rifleProj = snap; foundRifleProj = true; break; }
             }
-            Assert.IsNotNull(rifleProj);
-            var rifleProjDir = new Vector3(rifleProj.transform.forward.x, 0f, rifleProj.transform.forward.z).normalized;
+            Assert.IsTrue(foundRifleProj);
+            var rifleProjDir = new Vector3(rifleProj.Forward.x, 0f, rifleProj.Forward.z).normalized;
             Assert.Less(Vector3.Angle(rifleSightDir, rifleProjDir), 0.25f, "ADS PulseRifle projectile must match tactical laser sight line.");
 
             // Also verify MK14 EBR DMR projectile alignment with ADS laser sight line
@@ -577,15 +594,19 @@ namespace FPS.Tests.PlayMode
             var dmrSightEnd = sightLine.GetPosition(1);
             var dmrSightDir = new Vector3(dmrSightEnd.x - dmrSightStart.x, 0f, dmrSightEnd.z - dmrSightStart.z).normalized;
 
-            var existingBeforeDmr = new HashSet<Projectile>(Object.FindObjectsByType<Projectile>());
+            Projectile.CopyActiveSnapshots(rifleSnapshot);
+            var existingBeforeDmr = new HashSet<int>();
+            foreach (var snap in rifleSnapshot) existingBeforeDmr.Add(snap.Id);
             Assert.IsTrue(player.Weapon.TryFire(true, Vector3.forward, aimTargetPt));
-            Projectile dmrProj = null;
-            foreach (var p in Object.FindObjectsByType<Projectile>())
+            Projectile.CopyActiveSnapshots(rifleSnapshot);
+            Projectile.ActiveProjectileInfo dmrProj = default;
+            var foundDmrProj = false;
+            foreach (var snap in rifleSnapshot)
             {
-                if (!existingBeforeDmr.Contains(p)) { dmrProj = p; break; }
+                if (!existingBeforeDmr.Contains(snap.Id)) { dmrProj = snap; foundDmrProj = true; break; }
             }
-            Assert.IsNotNull(dmrProj);
-            var dmrProjDir = new Vector3(dmrProj.transform.forward.x, 0f, dmrProj.transform.forward.z).normalized;
+            Assert.IsTrue(foundDmrProj);
+            var dmrProjDir = new Vector3(dmrProj.Forward.x, 0f, dmrProj.Forward.z).normalized;
             Assert.Less(Vector3.Angle(dmrSightDir, dmrProjDir), 0.25f, "ADS PlasmaRailgun projectile must match tactical laser sight line.");
 
             player.SetSimulatedAimDownSights(false);
@@ -777,18 +798,22 @@ namespace FPS.Tests.PlayMode
             // 1. AN-94 2-round 1800 RPM hyperburst places both rounds along the exact same trajectory (< 0.05 deg)
             Assert.IsTrue(player.TrySwitchWeapon((int)WeaponType.An94Abakan));
             yield return new WaitForSeconds(0.08f);
-            var beforeAn94 = new HashSet<Projectile>(Object.FindObjectsByType<Projectile>());
+            var an94Snapshot = new List<Projectile.ActiveProjectileInfo>(32);
+            Projectile.CopyActiveSnapshots(an94Snapshot);
+            var beforeAn94 = new HashSet<int>();
+            foreach (var snap in an94Snapshot) beforeAn94.Add(snap.Id);
             Assert.IsTrue(player.Weapon.TryFire(true, Vector3.forward));
             yield return new WaitForSeconds(0.055f);
 
-            var an94Projs = new List<Projectile>(2);
-            foreach (var p in Object.FindObjectsByType<Projectile>())
+            Projectile.CopyActiveSnapshots(an94Snapshot);
+            var an94Projs = new List<Projectile.ActiveProjectileInfo>(2);
+            foreach (var snap in an94Snapshot)
             {
-                if (!beforeAn94.Contains(p)) an94Projs.Add(p);
+                if (!beforeAn94.Contains(snap.Id)) an94Projs.Add(snap);
             }
             Assert.AreEqual(2, an94Projs.Count, "AN-94 initial trigger pull must fire a 2-round hyperburst.");
-            var d0 = new Vector3(an94Projs[0].transform.forward.x, 0f, an94Projs[0].transform.forward.z).normalized;
-            var d1 = new Vector3(an94Projs[1].transform.forward.x, 0f, an94Projs[1].transform.forward.z).normalized;
+            var d0 = new Vector3(an94Projs[0].Forward.x, 0f, an94Projs[0].Forward.z).normalized;
+            var d1 = new Vector3(an94Projs[1].Forward.x, 0f, an94Projs[1].Forward.z).normalized;
             Assert.Less(Vector3.Angle(d0, d1), 0.05f, "AN-94 2-round hyperburst must fire both projectiles onto the exact same point.");
 
             // 2. M16A4 BURST fires strictly 3 rounds per trigger pull and refuses full-auto until trigger release

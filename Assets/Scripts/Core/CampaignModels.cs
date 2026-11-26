@@ -25,7 +25,39 @@ namespace Core
     {
         None = 0,
         BroadcastBlackout = 1,
-        SilentKillSwitch = 2
+        SilentKillSwitch = 2,
+        VanguardUnbroken = 3,
+        GhostOfKarst4 = 4
+    }
+
+    [Serializable]
+    public readonly struct NarrativeDilemma
+    {
+        public readonly int MissionIndex;
+        public readonly string Header;
+        public readonly string ContextBody;
+        public readonly string OptionATitle;
+        public readonly string OptionABody;
+        public readonly string OptionBTitle;
+        public readonly string OptionBBody;
+
+        public NarrativeDilemma(
+            int missionIndex,
+            string header,
+            string contextBody,
+            string optionATitle,
+            string optionABody,
+            string optionBTitle,
+            string optionBBody)
+        {
+            MissionIndex = missionIndex;
+            Header = header;
+            ContextBody = contextBody;
+            OptionATitle = optionATitle;
+            OptionABody = optionABody;
+            OptionBTitle = optionBTitle;
+            OptionBBody = optionBBody;
+        }
     }
 
     public static class SquadCallsigns

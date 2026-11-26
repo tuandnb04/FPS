@@ -44,6 +44,10 @@ namespace Core
         private float _currentProgress;
         private bool _holdStartedNotified;
         private bool _showingPrompt;
+        private bool _showingApproachPrompt;
+        private string _cachedApproachPrompt;
+        private int _lastPromptPct = -1;
+        private Material _ringMaterial;
         private Action<CampaignObjectiveNode> _onCompletedCallback;
         private Action<CampaignObjectiveNode> _onStartedCallback;
 
@@ -137,7 +141,9 @@ namespace Core
                 }
             }
 
-            var ringMat = Palette.CreateParticleMaterial("Mat_ObjectiveZone_" + Kind, UISpriteFactory.GetTelegraphRingTexture());
+            if (_ringMaterial != null) Destroy(_ringMaterial);
+            _ringMaterial = Palette.CreateParticleMaterial("Mat_ObjectiveZone_" + Kind, UISpriteFactory.GetTelegraphRingTexture());
+            var ringMat = _ringMaterial;
             var ring = GameObject.CreatePrimitive(PrimitiveType.Quad);
             ring.name = "ObjectiveZoneRing";
             ring.transform.SetParent(transform, false);
@@ -184,6 +190,7 @@ namespace Core
 
         private void ClearPromptIfOwned()
         {
+            _showingApproachPrompt = false;
             if (!_showingPrompt) return;
             _showingPrompt = false;
             UIManager.Instance?.UpdateContextPrompt(string.Empty);
@@ -236,7 +243,11 @@ namespace Core
                 var pct = Mathf.RoundToInt(ProgressNormalized * 100f);
                 var verb = GetInteractionVerb();
                 _showingPrompt = true;
-                UIManager.Instance?.UpdateContextPrompt($"{verb} [{pct}%]  ·  HOLD [E] BOOST");
+                if (pct != _lastPromptPct)
+                {
+                    _lastPromptPct = pct;
+                    UIManager.Instance?.UpdateContextPrompt($"{verb} [{pct}%]  ·  HOLD [E] BOOST");
+                }
 
                 if (_currentProgress >= _requiredDuration)
                 {
@@ -246,11 +257,15 @@ namespace Core
             }
             else if (dist <= _interactRadius + 3.2f)
             {
-                var approachLabel = Kind == ObjectiveNodeKind.IntelTerminal
-                    ? $"[E] RECOVER INTEL // {DisplayTitle}"
-                    : $"ENTER RING: {DisplayTitle}";
-                _showingPrompt = true;
-                UIManager.Instance?.UpdateContextPrompt(approachLabel);
+                if (!_showingApproachPrompt)
+                {
+                    _showingApproachPrompt = true;
+                    _cachedApproachPrompt ??= Kind == ObjectiveNodeKind.IntelTerminal
+                        ? $"[E] RECOVER INTEL // {DisplayTitle}"
+                        : $"ENTER RING: {DisplayTitle}";
+                    _showingPrompt = true;
+                    UIManager.Instance?.UpdateContextPrompt(_cachedApproachPrompt);
+                }
                 var decay = Kind == ObjectiveNodeKind.ServerHackHoldout ? 0.12f : 0.4f;
                 _currentProgress = Mathf.Max(0f, _currentProgress - dt * decay);
             }
@@ -345,6 +360,14 @@ namespace Core
             _zoneRingRenderer.GetPropertyBlock(_mpb);
             _mpb.SetColor(Color1, activeCol);
             _zoneRingRenderer.SetPropertyBlock(_mpb);
+        }
+        private void OnDestroy()
+        {
+            if (_ringMaterial != null)
+            {
+                Destroy(_ringMaterial);
+                _ringMaterial = null;
+            }
         }
     }
 }

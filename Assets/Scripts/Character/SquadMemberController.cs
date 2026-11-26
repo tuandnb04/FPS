@@ -34,10 +34,10 @@ namespace Character
     /// </summary>
     public sealed class SquadMemberController : MonoBehaviour
     {
-        private ProceduralCharacterMotion _characterMotion;
-        private MeshRenderer[] _bodyRenderers;
-        private Transform _visualRoot;
-        private Transform _muzzleTip;
+        [SerializeField] private ProceduralCharacterMotion _characterMotion;
+        [SerializeField] private MeshRenderer[] _bodyRenderers;
+        [SerializeField] private Transform _visualRoot;
+        [SerializeField] private Transform _muzzleTip;
         [FormerlySerializedAs("_ejectionPort")] [SerializeField] private Transform ejectionPort;
 
         private BehaviorTree _behaviorTree;
@@ -55,6 +55,7 @@ namespace Character
         private Vector3 _holdAnchorWorld;
         private bool _hasHoldAnchor;
         private bool _showingStabilizePrompt;
+        private int _lastStabilizePct = -1;
 
         private float _timeSinceLastHit = 10f;
         private float _fireCooldown;
@@ -127,7 +128,7 @@ namespace Character
                     Callsign = "MAJ. ROURKE";
                     RoleTag = "IRONWOOD-1";
                     _formationOffset = new Vector3(-2.35f, 0f, -0.85f);
-                    MaxHp = 175f;
+                    MaxHp = 190f;
                     _clipCapacity = 18;
                     _reloadDuration = 1.20f;
                     break;
@@ -135,7 +136,7 @@ namespace Character
                     Callsign = "KOZLOWSKI";
                     RoleTag = "WRAITH-2";
                     _formationOffset = new Vector3(2.65f, 0f, -1.65f);
-                    MaxHp = 145f;
+                    MaxHp = 160f;
                     _clipCapacity = 8;
                     _reloadDuration = 1.35f;
                     break;
@@ -144,7 +145,7 @@ namespace Character
                     Callsign = "CPL. REYES";
                     RoleTag = "SPARK-3";
                     _formationOffset = new Vector3(2.05f, 0f, 0.95f);
-                    MaxHp = 165f;
+                    MaxHp = 180f;
                     _clipCapacity = 16;
                     _reloadDuration = 1.15f;
                     break;
@@ -166,6 +167,7 @@ namespace Character
         private void Awake()
         {
             if (NavAgent == null) NavAgent = GetComponent<NavMeshAgent>();
+            if (_bodyRenderers == null || _bodyRenderers.Length == 0) _bodyRenderers = GetComponentsInChildren<MeshRenderer>(true);
             if (_behaviorTree == null) BuildBehaviorTree();
         }
 
@@ -264,6 +266,7 @@ namespace Character
             ResumeNavAgent();
             FeelManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.85f, Callsign + " STABILIZED", Palette.HealthGreen);
             AudioManager.Instance?.PlayPickupBlip();
+            StoryDirector.NotifySquadMemberRevived(Callsign);
             return true;
         }
 
@@ -563,6 +566,7 @@ namespace Character
         private Vector3 ComputeBreachDestination(PlayerController player)
         {
             var playerPos = player != null ? player.transform.position : transform.position;
+            if (EnemySpawner.Instance == null) return playerPos;
             var objPos = EnemySpawner.Instance.GetActiveObjectiveWorldPoint();
             var toObj = objPos - playerPos;
             toObj.y = 0f;
@@ -630,10 +634,16 @@ namespace Character
                     var eHeld = Keyboard.current != null && Keyboard.current.eKey.isPressed;
                     StabilizeProgress += (eHeld ? 0.95f : 0.48f) * dt;
                     _showingStabilizePrompt = true;
-                    UIManager.Instance?.UpdateContextPrompt($"STABILIZING {Callsign} [{Mathf.RoundToInt(Mathf.Clamp01(StabilizeProgress) * 100f)}%] — HOLD [E]");
+                    var pct = Mathf.RoundToInt(Mathf.Clamp01(StabilizeProgress) * 100f);
+                    if (pct != _lastStabilizePct)
+                    {
+                        _lastStabilizePct = pct;
+                        UIManager.Instance?.UpdateContextPrompt($"STABILIZING {Callsign} [{pct}%] — HOLD [E]");
+                    }
                     if (StabilizeProgress >= 1f)
                     {
                         _showingStabilizePrompt = false;
+                        _lastStabilizePct = -1;
                         UIManager.Instance?.UpdateContextPrompt(string.Empty);
                         ApplyEmergencyTraumaPatch();
                         return;
@@ -762,16 +772,16 @@ namespace Character
             switch (Role)
             {
                 case SquadRole.MarksmanBishop:
-                    _fireCooldown = 0.78f;
+                    _fireCooldown = 0.98f;
                     break;
                 case SquadRole.BreacherTorres:
-                    _fireCooldown = 0.68f;
+                    _fireCooldown = 0.85f;
                     _burstRemaining = 1; // AN-94 2-round hyperburst
                     _burstTimer = 0.042f;
                     break;
                 case SquadRole.SquadLeadHayes:
                 default:
-                    _fireCooldown = 0.65f;
+                    _fireCooldown = 0.85f;
                     _burstRemaining = 2; // M4A1 3-round tactical burst
                     _burstTimer = 0.12f;
                     break;
@@ -788,16 +798,17 @@ namespace Character
             var dist = delta.magnitude;
             if (dist < 0.5f) return true;
 
-            var hitCount = Physics.RaycastNonAlloc(origin, delta / dist, LineOfFireBuffer, dist - 0.35f, ~0, QueryTriggerInteraction.Ignore);
+            var hitCount = Physics.RaycastNonAlloc(origin, delta / dist, LineOfFireBuffer, dist - 0.35f, Combat.Projectile.GetCombatHitLayerMask(), QueryTriggerInteraction.Ignore);
             for (var i = 0; i < hitCount; i++)
             {
                 var col = LineOfFireBuffer[i].collider;
                 if (col == null) continue;
-                if (col.GetComponentInParent<PlayerController>() != null || col.GetComponentInParent<SquadMemberController>() != null)
+                var resolved = Combat.Projectile.ResolveColliderTarget(col);
+                if (resolved.Kind is Combat.Projectile.TargetKind.Player or Combat.Projectile.TargetKind.SquadAlly)
                 {
                     continue;
                 }
-                if (col.GetComponentInParent<EnemyController>() == null)
+                if (resolved.Kind != Combat.Projectile.TargetKind.Enemy)
                 {
                     return false;
                 }
@@ -824,11 +835,11 @@ namespace Character
             shotDir = shotDir.sqrMagnitude > 0.0001f ? shotDir.normalized : transform.forward;
 
             var spd = Role == SquadRole.MarksmanBishop ? 50f : 38f;
-            var dmg = Role == SquadRole.MarksmanBishop ? 42f : (Role == SquadRole.SquadLeadHayes ? 22f : 20f);
+            var dmg = Role == SquadRole.MarksmanBishop ? 34f : (Role == SquadRole.SquadLeadHayes ? 16f : 16f);
             var pierce = Role == SquadRole.MarksmanBishop ? 1 : 0;
             var visScale = Role == SquadRole.MarksmanBishop ? new Vector3(0.030f, 0.48f, 0.030f) : new Vector3(0.026f, 0.36f, 0.026f);
 
-            SquadDirector.Instance.SpawnSquadBullet(origin, Quaternion.LookRotation(shotDir, Vector3.up), spd, dmg, pierce, visScale);
+            SquadDirector.Instance?.SpawnSquadBullet(origin, Quaternion.LookRotation(shotDir, Vector3.up), spd, dmg, pierce, visScale);
             ShotsFiredCount++;
             _ammoInClip = Mathf.Max(0, _ammoInClip - 1);
 

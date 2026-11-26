@@ -47,12 +47,10 @@ namespace Character
         [SerializeField] private Material magAkCurvedMat;
 
         private readonly List<SquadMemberController> _members = new(3);
-        private UnityEngine.Pool.ObjectPool<Projectile> _squadBulletPool;
         private Transform _squadRoot;
-        private Transform _bulletPoolRoot;
-        private Material _squadBulletMat;
         private Material _weaponSteelMat;
         private Material _nvgLensMat;
+        private readonly List<Material> _runtimeMaterials = new(16);
 
         private float _squadFragCooldown;
         private static readonly Collider[] SquadFragBuffer = new Collider[24];
@@ -152,32 +150,10 @@ namespace Character
             _squadRoot = new GameObject("Bravo6_SquadRoot").transform;
             _squadRoot.SetParent(transform, false);
 
-            _bulletPoolRoot = new GameObject("SquadBulletPoolRoot").transform;
-            _bulletPoolRoot.SetParent(transform, false);
-
-            _squadBulletMat = Palette.CreateLitMaterial("Mat_SquadTracerRuntime", Palette.RailgunCyan, 0.1f, 0.25f, true, 1.4f);
-            _squadBulletMat.enableInstancing = true;
             _weaponSteelMat = Palette.CreateLitMaterial("Mat_SquadWeaponSteelRuntime", new Color(0.48f, 0.52f, 0.56f, 1f), 0.35f, 0.50f, false, 0f);
             _nvgLensMat = Palette.CreateLitMaterial("Mat_SquadNvgRuntime", Palette.NvgGreen, 0.25f, 0.68f, false, 0f);
-
-            _squadBulletPool = new UnityEngine.Pool.ObjectPool<Projectile>(
-                createFunc: CreateSquadBulletInstance,
-                actionOnGet: p => p.gameObject.SetActive(true),
-                actionOnRelease: p => p.gameObject.SetActive(false),
-                actionOnDestroy: p => { if (p != null) Destroy(p.gameObject); },
-                collectionCheck: false,
-                defaultCapacity: 24,
-                maxSize: 64
-            );
-
-            PrewarmBulletPool(10);
-        }
-
-        private void PrewarmBulletPool(int count)
-        {
-            var warmed = new Projectile[count];
-            for (var i = 0; i < count; i++) warmed[i] = _squadBulletPool.Get();
-            for (var i = 0; i < count; i++) _squadBulletPool.Release(warmed[i]);
+            if (_weaponSteelMat != null) _runtimeMaterials.Add(_weaponSteelMat);
+            if (_nvgLensMat != null) _runtimeMaterials.Add(_nvgLensMat);
         }
 
         private void Start()
@@ -188,6 +164,12 @@ namespace Character
 
         private void OnDestroy()
         {
+            StopAllCoroutines();
+            for (var i = 0; i < _runtimeMaterials.Count; i++)
+            {
+                if (_runtimeMaterials[i] != null) Destroy(_runtimeMaterials[i]);
+            }
+            _runtimeMaterials.Clear();
             if (Instance == this)
             {
                 Instance = null;
@@ -303,17 +285,18 @@ namespace Character
             AudioManager.Instance?.PlayEnemyExplode();
             FeelManager.Instance?.TriggerCameraShake(0.24f);
 
-            var hitCount = Physics.OverlapSphereNonAlloc(center, 3.6f, SquadFragBuffer, ~0, QueryTriggerInteraction.Ignore);
+            var hitCount = Physics.OverlapSphereNonAlloc(center, 3.6f, SquadFragBuffer, Projectile.GetCombatHitLayerMask(), QueryTriggerInteraction.Ignore);
             SquadFragDamaged.Clear();
             for (var i = 0; i < hitCount; i++)
             {
                 var c = SquadFragBuffer[i];
                 if (c == null) continue;
-                var enemy = c.GetComponentInParent<EnemyController>();
-                if (enemy == null || enemy.IsDead || !SquadFragDamaged.Add(enemy)) continue;
+                var target = Projectile.ResolveColliderTarget(c);
+                if (target.Kind != Projectile.TargetKind.Enemy || target.Enemy == null || target.Enemy.IsDead || !SquadFragDamaged.Add(target.Enemy)) continue;
+                var enemy = target.Enemy;
                 var push = enemy.transform.position - center;
                 push.y = 0f;
-                enemy.ApplyDamage(85f, enemy.transform.position + Vector3.up * 0.9f, push.sqrMagnitude > 0.01f ? push.normalized : Vector3.forward, isCrit: true, isExplosive: true);
+                enemy.ApplyDamage(95f, enemy.transform.position + Vector3.up * 0.9f, push.sqrMagnitude > 0.01f ? push.normalized : Vector3.forward, isCrit: true, isExplosive: true);
             }
         }
 
@@ -356,13 +339,14 @@ namespace Character
             _members.Clear();
 
             var wraithHead = skullMaskMesh != null ? skullMaskMesh : helmetMesh;
-            _members.Add(BuildSquadMemberRig(SquadRole.SquadLeadHayes, Palette.CharacterPrimary, Palette.CoyoteTan, boonieHatMesh != null ? boonieHatMesh : helmetMesh, useVisor: false, rifleM4Mesh, 0.65f, new Vector3(0f, -0.028f, 0.165f), new Vector3(0f, -0.060f, -0.033f), new Vector3(0f, 0.020f, 0.555f), Palette.CharacterPrimary, magStanagMesh != null ? magStanagMesh : droppedMagMesh, new Vector3(0f, -0.105f, 0.080f), Vector3.zero, magStanagMat));
-            _members.Add(BuildSquadMemberRig(SquadRole.MarksmanBishop, Palette.SkinCrimsonPrimary, Palette.GuardTowerDark, wraithHead, useVisor: skullMaskMesh == null, rifleMk14Mesh, 0.66f, new Vector3(0f, -0.010f, 0.195f), new Vector3(0f, -0.058f, -0.052f), new Vector3(0f, 0.020f, 0.690f), Palette.SkullMaskBone, magDmrBoxMesh != null ? magDmrBoxMesh : droppedMagMesh, new Vector3(0f, -0.105f, 0.085f), Vector3.zero, magDmrBoxMat));
-            _members.Add(BuildSquadMemberRig(SquadRole.BreacherTorres, Palette.SkinGoldPrimary, Palette.CoyoteTan, helmetMesh, useVisor: true, rifleAn94Mesh, 0.66f, new Vector3(0f, -0.024f, 0.180f), new Vector3(0f, -0.060f, -0.038f), new Vector3(0f, 0.017f, 0.598f), Palette.SkinGoldPrimary, magAkCurvedMesh != null ? magAkCurvedMesh : droppedMagMesh, new Vector3(0.008f, -0.105f, 0.085f), new Vector3(0f, 0f, 5f), magAkCurvedMat));
+            _members.Add(BuildSquadMemberRig(SquadRole.SquadLeadHayes, Palette.CharacterPrimary, Palette.CoyoteTan, boonieHatMesh != null ? boonieHatMesh : helmetMesh, useVisor: false, rifleM4Mesh, 0.72f, new Vector3(0f, -0.028f, 0.185f), new Vector3(0f, -0.062f, -0.036f), new Vector3(0f, 0.022f, 0.620f), Palette.CharacterPrimary, magStanagMesh != null ? magStanagMesh : droppedMagMesh, new Vector3(0f, -0.105f, 0.082f), Vector3.zero, magStanagMat));
+            _members.Add(BuildSquadMemberRig(SquadRole.MarksmanBishop, Palette.SkinCrimsonPrimary, Palette.GuardTowerDark, wraithHead, useVisor: skullMaskMesh == null, rifleMk14Mesh, 0.72f, new Vector3(0f, -0.010f, 0.210f), new Vector3(0f, -0.060f, -0.056f), new Vector3(0f, 0.022f, 0.765f), Palette.SkullMaskBone, magDmrBoxMesh != null ? magDmrBoxMesh : droppedMagMesh, new Vector3(0f, -0.105f, 0.085f), Vector3.zero, magDmrBoxMat));
+            _members.Add(BuildSquadMemberRig(SquadRole.BreacherTorres, Palette.SkinGoldPrimary, Palette.CoyoteTan, helmetMesh, useVisor: true, rifleAn94Mesh, 0.72f, new Vector3(0f, -0.024f, 0.195f), new Vector3(0f, -0.062f, -0.042f), new Vector3(0f, 0.018f, 0.665f), Palette.SkinGoldPrimary, magAkCurvedMesh != null ? magAkCurvedMesh : droppedMagMesh, new Vector3(0.008f, -0.105f, 0.085f), new Vector3(0f, 0f, 5f), magAkCurvedMat));
         }
 
         public void ResetSquadForMission()
         {
+            StopAllCoroutines();
             EnsureSquadSpawned();
             CurrentOrder = SquadOrder.Follow;
             UIManager.Instance?.UpdateSquadOrderUI(CurrentOrder);
@@ -422,9 +406,7 @@ namespace Character
 
         public void SpawnSquadBullet(Vector3 origin, Quaternion rot, float speed, float damage, int pierce, Vector3 visualScale)
         {
-            var p = _squadBulletPool.Get();
-            p.Initialize(
-                _squadBulletPool,
+            Projectile.Spawn(
                 origin,
                 rot,
                 speed,
@@ -436,30 +418,6 @@ namespace Character
                 tintColor: Palette.RailgunCyan,
                 visualScale: visualScale,
                 criticalHit: false);
-        }
-
-        private Projectile CreateSquadBulletInstance()
-        {
-            var go = new GameObject("Squad_TracerBolt");
-            go.transform.SetParent(_bulletPoolRoot, false);
-            try { go.tag = "Projectile"; } catch (UnityException) { }
-            var projLayer = LayerMask.NameToLayer("Projectile");
-            if (projLayer >= 0) go.layer = projLayer;
-
-            var meshGo = new GameObject("BoltVisual");
-            meshGo.transform.SetParent(go.transform, false);
-            if (projLayer >= 0) meshGo.layer = projLayer;
-            meshGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            meshGo.transform.localScale = new Vector3(0.065f, 0.25f, 0.065f);
-            meshGo.AddComponent<MeshFilter>().sharedMesh = Projectile.GetOrCreateSharedBulletMesh();
-            var mr = meshGo.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = _squadBulletMat;
-            mr.shadowCastingMode = ShadowCastingMode.Off;
-            mr.receiveShadows = false;
-
-            var proj = go.AddComponent<Projectile>();
-            go.SetActive(false);
-            return proj;
         }
 
         private SquadMemberController BuildSquadMemberRig(
@@ -484,6 +442,9 @@ namespace Character
             var matHeadGear = headGearColor.HasValue
                 ? Palette.CreateLitMaterial($"Mat_Squad_{role}_Head", headGearColor.Value, 0.10f, 0.32f, false, 0f)
                 : matPrimary;
+            if (matPrimary != null) _runtimeMaterials.Add(matPrimary);
+            if (matSecondary != null) _runtimeMaterials.Add(matSecondary);
+            if (matHeadGear != null && matHeadGear != matPrimary) _runtimeMaterials.Add(matHeadGear);
 
             var root = new GameObject($"Squadmate_{role}");
             root.transform.SetParent(_squadRoot, false);
@@ -604,6 +565,7 @@ namespace Character
 
             // Friendly subtle blue floor chevron/beacon disc so teammates pop clearly in chaotic gunfights
             var ringMat = Palette.CreateParticleMaterial($"Mat_SquadRing_{role}", UISpriteFactory.GetTelegraphRingTexture());
+            if (ringMat != null) _runtimeMaterials.Add(ringMat);
             ringMat.color = Palette.SquadBlue;
             var ring = GameObject.CreatePrimitive(PrimitiveType.Quad);
             ring.name = "SquadMarkerRing";

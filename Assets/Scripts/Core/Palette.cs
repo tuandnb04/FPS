@@ -101,6 +101,37 @@ namespace Core
             return Color.Lerp(a, b, t);
         }
 
+        public static Material CreateUnlitMaterial(string matName, Color baseColor, float hdrIntensity = 1.65f)
+        {
+            var shader = Shader.Find("Universal Render Pipeline/Unlit")
+                         ?? Shader.Find("Unlit/Color")
+                         ?? Shader.Find("Vanguard/StylizedLit");
+            if (shader == null)
+            {
+                Debug.LogError($"[Palette] Could not find Unlit or StylizedLit shader for {matName}");
+                return null;
+            }
+
+            var mat = new Material(shader)
+            {
+                name = matName,
+                enableInstancing = true
+            };
+            var hdrColor = new Color(
+                baseColor.r * hdrIntensity,
+                baseColor.g * hdrIntensity,
+                baseColor.b * hdrIntensity,
+                baseColor.a);
+            if (mat.HasProperty(BaseColor)) mat.SetColor(BaseColor, hdrColor);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", hdrColor);
+            if (shader.name == "Vanguard/StylizedLit")
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.SetColor(EmissionColor, hdrColor);
+            }
+            return mat;
+        }
+
         public static Material CreateLitMaterial(
             string matName,
             Color baseColor,

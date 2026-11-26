@@ -28,6 +28,7 @@ namespace Audio
         private AudioSource _radioVoiceSource;
         private readonly Dictionary<string, AudioClip> _voiceClipCache = new();
         private readonly Queue<string> _voiceClipLru = new(16);
+        private readonly List<AudioClip> _generatedClips = new(24);
         private readonly float[] _radioOutputBuffer = new float[64];
         private float _pendingSquelchCloseAt = -1f;
 
@@ -81,6 +82,13 @@ namespace Audio
 
         public AudioClip AmbientBedClip { get; private set; }
 
+        private AudioClip _fpvBuzzClip;
+        private AudioClip _ricochetClip;
+        private AudioClip _ewJamClip;
+        private AudioClip _smokeHissClip;
+        private AudioClip _glideWhistleClip;
+        private AudioClip _autocannonClip;
+
         private void Awake()
         {
             if (Instance != null && Instance != this)
@@ -99,8 +107,32 @@ namespace Audio
             StartAmbientBed();
         }
 
+        private AudioClip TrackGenerated(AudioClip clip)
+        {
+            if (clip != null) _generatedClips.Add(clip);
+            return clip;
+        }
+
         private void OnDestroy()
         {
+            if (_musicSource != null) { _musicSource.Stop(); _musicSource.clip = null; }
+            if (_sfxSource != null) _sfxSource.Stop();
+            if (_gunSfxSource != null) _gunSfxSource.Stop();
+            if (_radioVoiceSource != null) { _radioVoiceSource.Stop(); _radioVoiceSource.clip = null; }
+
+            for (var i = 0; i < _generatedClips.Count; i++)
+            {
+                if (_generatedClips[i] != null) Destroy(_generatedClips[i]);
+            }
+            _generatedClips.Clear();
+
+            foreach (var kvp in _voiceClipCache)
+            {
+                if (kvp.Value != null) Resources.UnloadAsset(kvp.Value);
+            }
+            _voiceClipCache.Clear();
+            _voiceClipLru.Clear();
+
             if (Instance == this)
             {
                 Instance = null;
@@ -194,32 +226,72 @@ namespace Audio
             }
         }
 
+        [SerializeField] private AudioBankSO audioBank;
+
+        public void BindAudioBank(AudioBankSO bank)
+        {
+            audioBank = bank;
+        }
+
         private void GenerateClips()
         {
-            if (ShootClip == null) ShootClip = BuildGunshotClip("SFX_Shoot", 0.11f, 0.36f);
-            if (_rifleClip == null) _rifleClip = BuildStyledGunshotClip("SFX_Rifle_M4", 0.12f, 0.38f, 340f, 75f, 11f, 34f, 0.56f, 7101);
-            if (_burstCarbineClip == null) _burstCarbineClip = BuildStyledGunshotClip("SFX_Carbine_AN94", 0.095f, 0.37f, 440f, 110f, 16f, 42f, 0.70f, 7202);
-            if (_smgClip == null) _smgClip = BuildStyledGunshotClip("SFX_SMG_Vector", 0.068f, 0.32f, 520f, 145f, 22f, 48f, 0.78f, 7303);
-            if (_shotgunClip == null) _shotgunClip = BuildStyledGunshotClip("SFX_Shotgun_M870", 0.24f, 0.48f, 190f, 36f, 6.2f, 20f, 0.44f, 7404);
-            if (_dmrCrackClip == null) _dmrCrackClip = BuildStyledGunshotClip("SFX_DMR_MK14", 0.19f, 0.45f, 460f, 82f, 9.5f, 46f, 0.85f, 7505);
-            if (_lmgClip == null) _lmgClip = BuildStyledGunshotClip("SFX_LMG_M249", 0.135f, 0.40f, 275f, 62f, 9.2f, 28f, 0.50f, 7606);
-            if (_launcherThumpClip == null) _launcherThumpClip = BuildLauncherThumpClip("SFX_Launcher_M32", 0.28f, 0.46f);
-            if (_footstepClip == null) _footstepClip = BuildFootstepClip("SFX_Footstep", 0.085f, 0.24f);
-            if (HitClip == null) HitClip = BuildSweepClip("SFX_Hit", 0.085f, 195f, 52f, 0.38f, false);
-            if (ExplodeClip == null) ExplodeClip = BuildExplodeClip("SFX_Explode", 0.28f, 0.48f);
-            if (PickupBlipClip == null) PickupBlipClip = BuildSweepClip("SFX_PickupBlip", 0.075f, 340f, 640f, 0.26f, true);
-            if (MilestoneStingClip == null) MilestoneStingClip = BuildTriadClip("SFX_Milestone", 220.00f, 277.18f, 329.63f, 0.42f, 0.34f);
-            if (UIClickClip == null) UIClickClip = BuildSweepClip("SFX_UIClick", 0.024f, 920f, 440f, 0.22f, false);
-            if (_dashClip == null) _dashClip = BuildFoleyWhooshClip("SFX_Dash", 0.16f, 0.28f);
-            if (_hitmarkerClip == null) _hitmarkerClip = BuildHitmarkerTickClip("SFX_Hitmarker", 0.028f, 0.28f, doubleTick: false);
-            if (_hitmarkerKillClip == null) _hitmarkerKillClip = BuildHitmarkerTickClip("SFX_HitmarkerKill", 0.068f, 0.34f, doubleTick: true);
-            if (_reloadClip == null) _reloadClip = BuildMechanicalReloadClip("SFX_Reload", 0.28f, 0.30f);
-            if (_shotgunShellInsertClip == null) _shotgunShellInsertClip = BuildShotgunShellInsertClip("SFX_ShotgunShellInsert", 0.095f, 0.34f);
-            if (_nvgOnClip == null) _nvgOnClip = BuildSweepClip("SFX_NvgOn", 0.22f, 1550f, 4150f, 0.24f, true);
-            if (_nvgOffClip == null) _nvgOffClip = BuildSweepClip("SFX_NvgOff", 0.16f, 2800f, 650f, 0.20f, false);
-            if (RadioChirpClip == null) RadioChirpClip = BuildRadioChirpClip("SFX_RadioChirp", 0.11f, 0.24f);
-            if (_radioSquelchClip == null) _radioSquelchClip = BuildRadioSquelchClip("SFX_RadioSquelch", 0.085f, 0.22f);
-            if (AmbientBedClip == null) AmbientBedClip = BuildAmbientBed("BGM_AmbientBed", 2.5f, 0.12f);
+            if (audioBank != null)
+            {
+                if (ShootClip == null && audioBank.shootClip != null) ShootClip = audioBank.shootClip;
+                if (_rifleClip == null && audioBank.rifleClip != null) _rifleClip = audioBank.rifleClip;
+                if (_burstCarbineClip == null && audioBank.burstCarbineClip != null) _burstCarbineClip = audioBank.burstCarbineClip;
+                if (_smgClip == null && audioBank.smgClip != null) _smgClip = audioBank.smgClip;
+                if (_shotgunClip == null && audioBank.shotgunClip != null) _shotgunClip = audioBank.shotgunClip;
+                if (_dmrCrackClip == null && audioBank.dmrCrackClip != null) _dmrCrackClip = audioBank.dmrCrackClip;
+                if (_lmgClip == null && audioBank.lmgClip != null) _lmgClip = audioBank.lmgClip;
+                if (_launcherThumpClip == null && audioBank.launcherThumpClip != null) _launcherThumpClip = audioBank.launcherThumpClip;
+                if (_footstepClip == null && audioBank.footstepClip != null) _footstepClip = audioBank.footstepClip;
+                if (HitClip == null && audioBank.hitClip != null) HitClip = audioBank.hitClip;
+                if (ExplodeClip == null && audioBank.explodeClip != null) ExplodeClip = audioBank.explodeClip;
+                if (PickupBlipClip == null && audioBank.pickupBlipClip != null) PickupBlipClip = audioBank.pickupBlipClip;
+                if (MilestoneStingClip == null && audioBank.milestoneStingClip != null) MilestoneStingClip = audioBank.milestoneStingClip;
+                if (UIClickClip == null && audioBank.uiClickClip != null) UIClickClip = audioBank.uiClickClip;
+                if (_dashClip == null && audioBank.dashClip != null) _dashClip = audioBank.dashClip;
+                if (_hitmarkerClip == null && audioBank.hitmarkerClip != null) _hitmarkerClip = audioBank.hitmarkerClip;
+                if (_hitmarkerKillClip == null && audioBank.hitmarkerKillClip != null) _hitmarkerKillClip = audioBank.hitmarkerKillClip;
+                if (_reloadClip == null && audioBank.reloadClip != null) _reloadClip = audioBank.reloadClip;
+                if (_shotgunShellInsertClip == null && audioBank.shotgunShellInsertClip != null) _shotgunShellInsertClip = audioBank.shotgunShellInsertClip;
+                if (_nvgOnClip == null && audioBank.nvgOnClip != null) _nvgOnClip = audioBank.nvgOnClip;
+                if (_nvgOffClip == null && audioBank.nvgOffClip != null) _nvgOffClip = audioBank.nvgOffClip;
+                if (RadioChirpClip == null && audioBank.radioChirpClip != null) RadioChirpClip = audioBank.radioChirpClip;
+                if (_radioSquelchClip == null && audioBank.radioSquelchClip != null) _radioSquelchClip = audioBank.radioSquelchClip;
+                if (AmbientBedClip == null && audioBank.ambientBedClip != null) AmbientBedClip = audioBank.ambientBedClip;
+            }
+            if (ShootClip == null) ShootClip = TrackGenerated(BuildGunshotClip("SFX_Shoot", 0.11f, 0.36f));
+            if (_rifleClip == null) _rifleClip = TrackGenerated(BuildStyledGunshotClip("SFX_Rifle_M4", 0.12f, 0.38f, 340f, 75f, 11f, 34f, 0.56f, 7101));
+            if (_burstCarbineClip == null) _burstCarbineClip = TrackGenerated(BuildStyledGunshotClip("SFX_Carbine_AN94", 0.095f, 0.37f, 440f, 110f, 16f, 42f, 0.70f, 7202));
+            if (_smgClip == null) _smgClip = TrackGenerated(BuildStyledGunshotClip("SFX_SMG_Vector", 0.068f, 0.32f, 520f, 145f, 22f, 48f, 0.78f, 7303));
+            if (_shotgunClip == null) _shotgunClip = TrackGenerated(BuildStyledGunshotClip("SFX_Shotgun_M870", 0.24f, 0.48f, 190f, 36f, 6.2f, 20f, 0.44f, 7404));
+            if (_dmrCrackClip == null) _dmrCrackClip = TrackGenerated(BuildStyledGunshotClip("SFX_DMR_MK14", 0.19f, 0.45f, 460f, 82f, 9.5f, 46f, 0.85f, 7505));
+            if (_lmgClip == null) _lmgClip = TrackGenerated(BuildStyledGunshotClip("SFX_LMG_M249", 0.135f, 0.40f, 275f, 62f, 9.2f, 28f, 0.50f, 7606));
+            if (_launcherThumpClip == null) _launcherThumpClip = TrackGenerated(BuildLauncherThumpClip("SFX_Launcher_M32", 0.28f, 0.46f));
+            if (_footstepClip == null) _footstepClip = TrackGenerated(BuildFootstepClip("SFX_Footstep", 0.085f, 0.24f));
+            if (HitClip == null) HitClip = TrackGenerated(BuildSweepClip("SFX_Hit", 0.085f, 195f, 52f, 0.38f, false));
+            if (ExplodeClip == null) ExplodeClip = TrackGenerated(BuildExplodeClip("SFX_Explode", 0.28f, 0.48f));
+            if (PickupBlipClip == null) PickupBlipClip = TrackGenerated(BuildSweepClip("SFX_PickupBlip", 0.075f, 340f, 640f, 0.26f, true));
+            if (MilestoneStingClip == null) MilestoneStingClip = TrackGenerated(BuildTriadClip("SFX_Milestone", 220.00f, 277.18f, 329.63f, 0.42f, 0.34f));
+            if (UIClickClip == null) UIClickClip = TrackGenerated(BuildSweepClip("SFX_UIClick", 0.024f, 920f, 440f, 0.22f, false));
+            if (_dashClip == null) _dashClip = TrackGenerated(BuildFoleyWhooshClip("SFX_Dash", 0.16f, 0.28f));
+            if (_hitmarkerClip == null) _hitmarkerClip = TrackGenerated(BuildHitmarkerTickClip("SFX_Hitmarker", 0.028f, 0.28f, doubleTick: false));
+            if (_hitmarkerKillClip == null) _hitmarkerKillClip = TrackGenerated(BuildHitmarkerTickClip("SFX_HitmarkerKill", 0.068f, 0.34f, doubleTick: true));
+            if (_reloadClip == null) _reloadClip = TrackGenerated(BuildMechanicalReloadClip("SFX_Reload", 0.28f, 0.30f));
+            if (_shotgunShellInsertClip == null) _shotgunShellInsertClip = TrackGenerated(BuildShotgunShellInsertClip("SFX_ShotgunShellInsert", 0.095f, 0.34f));
+            if (_nvgOnClip == null) _nvgOnClip = TrackGenerated(BuildSweepClip("SFX_NvgOn", 0.22f, 1550f, 4150f, 0.24f, true));
+            if (_nvgOffClip == null) _nvgOffClip = TrackGenerated(BuildSweepClip("SFX_NvgOff", 0.16f, 2800f, 650f, 0.20f, false));
+            if (RadioChirpClip == null) RadioChirpClip = TrackGenerated(BuildRadioChirpClip("SFX_RadioChirp", 0.11f, 0.24f));
+            if (_radioSquelchClip == null) _radioSquelchClip = TrackGenerated(BuildRadioSquelchClip("SFX_RadioSquelch", 0.085f, 0.22f));
+            if (AmbientBedClip == null) AmbientBedClip = TrackGenerated(BuildAmbientBed("BGM_AmbientBed", 2.5f, 0.12f));
+            if (_fpvBuzzClip == null) _fpvBuzzClip = TrackGenerated(BuildFpvBuzzClip("SFX_FpvBuzz", 0.32f, 0.28f));
+            if (_ricochetClip == null) _ricochetClip = TrackGenerated(BuildSweepClip("SFX_ArmorRicochet", 0.18f, 1950f, 580f, 0.34f, false));
+            if (_ewJamClip == null) _ewJamClip = TrackGenerated(BuildSweepClip("SFX_EwJamPulse", 0.36f, 880f, 140f, 0.32f, false));
+            if (_smokeHissClip == null) _smokeHissClip = TrackGenerated(BuildFoleyWhooshClip("SFX_SmokeHiss", 0.42f, 0.28f));
+            if (_glideWhistleClip == null) _glideWhistleClip = TrackGenerated(BuildSweepClip("SFX_GlideBombWhistle", 0.78f, 1450f, 230f, 0.36f, false));
+            if (_autocannonClip == null) _autocannonClip = TrackGenerated(BuildStyledGunshotClip("SFX_Autocannon30mm", 0.22f, 0.44f, 160f, 34f, 5.5f, 18f, 0.45f, 7808));
         }
 
         private void StartAmbientBed()
@@ -249,7 +321,10 @@ namespace Audio
         public void SetPausedDucking(bool paused)
         {
             IsDucked = paused;
-            _currentDuckGain = IsDucked ? 0.5f : 1f;
+            if (!Application.isPlaying)
+            {
+                _currentDuckGain = IsDucked ? 0.5f : 1f;
+            }
             if (_radioVoiceSource != null)
             {
                 if (paused && _radioVoiceSource.isPlaying) _radioVoiceSource.Pause();
@@ -355,6 +430,55 @@ namespace Audio
             PlayOneShotWithPitch(_dashClip, UnityEngine.Random.Range(0.96f, 1.04f), 0.65f);
         }
 
+        public void PlayFpvBuzz(float volume = 0.28f)
+        {
+            PlayOneShotWithPitch(_fpvBuzzClip, UnityEngine.Random.Range(0.92f, 1.08f), volume);
+        }
+
+        public void PlayArmorRicochet(float volume = 0.34f)
+        {
+            PlayOneShotWithPitch(_ricochetClip, UnityEngine.Random.Range(0.90f, 1.12f), volume);
+        }
+
+        public void PlayEwJamPulse(float volume = 0.32f)
+        {
+            PlayOneShotWithPitch(_ewJamClip, UnityEngine.Random.Range(0.95f, 1.05f), volume);
+        }
+
+        public void PlaySmokeHiss(float volume = 0.28f)
+        {
+            PlayOneShotWithPitch(_smokeHissClip, UnityEngine.Random.Range(0.94f, 1.06f), volume);
+        }
+
+        public void PlayGlideBombWhistle(float volume = 0.36f)
+        {
+            PlayOneShotWithPitch(_glideWhistleClip, 1f, volume);
+        }
+
+        public void PlayAutocannonShot(float volume = 0.38f)
+        {
+            PlayOneShotWithPitch(_autocannonClip, UnityEngine.Random.Range(0.94f, 1.06f), volume);
+        }
+
+        private static AudioClip BuildFpvBuzzClip(string clipName, float duration, float amplitude)
+        {
+            const int sampleRate = 22050;
+            var samples = Mathf.Max(1, Mathf.RoundToInt(duration * sampleRate));
+            var data = new float[samples];
+            for (var i = 0; i < samples; i++)
+            {
+                var t = i / (float)sampleRate;
+                var env = Mathf.Sin(Mathf.Clamp01(i / (float)samples) * Mathf.PI);
+                var buzz = Mathf.Sin(2f * Mathf.PI * 420f * t) * 0.5f
+                           + Mathf.Sin(2f * Mathf.PI * 630f * t) * 0.35f
+                           + Mathf.Sin(2f * Mathf.PI * 195f * t) * 0.15f;
+                data[i] = buzz * env * amplitude;
+            }
+            var clip = AudioClip.Create(clipName, samples, 1, sampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
         public void PlayRadioChirp()
         {
             PlayOneShotWithPitch(RadioChirpClip, 1f, 0.72f);
@@ -441,6 +565,7 @@ namespace Audio
                 return cached;
             }
             var loaded = Resources.Load<AudioClip>("VoiceRadio/" + key);
+            if (loaded == null) return null;
             _voiceClipCache[key] = loaded;
             _voiceClipLru.Enqueue(key);
 

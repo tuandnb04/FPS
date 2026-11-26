@@ -7,6 +7,7 @@ using CleverCrow.Fluid.BTs.Tasks;
 using CleverCrow.Fluid.BTs.Trees;
 using Core;
 using Feel;
+using ModernWarfare;
 using UI;
 using UnityEngine;
 using UnityEngine.AI;
@@ -127,6 +128,52 @@ namespace Enemies
         private float _grenadeLobCooldown;
         private Coroutine _deathCollapseRoutine;
         private static readonly RaycastHit[] SniperSightRayBuffer = new RaycastHit[8];
+
+        public float SuppressionLevel { get; private set; }
+        public bool IsSuppressed => SuppressionLevel >= 0.55f;
+        private bool _wasSuppressedBanner;
+        private float _lastFiredTime = -10f;
+        private float _fowCheckTimer;
+        private bool _opticallyConcealed;
+        private bool _lastThermalState;
+
+        public void AddSuppression(float amount)
+        {
+            if (IsDead || Archetype == EnemyArchetype.Boss || amount <= 0f) return;
+            SuppressionLevel = Mathf.Clamp01(SuppressionLevel + amount);
+            if (IsSuppressed && !_wasSuppressedBanner)
+            {
+                _wasSuppressedBanner = true;
+                FeelManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 1.9f, "SUPPRESSED!", Palette.C4Amber);
+            }
+        }
+
+        private void SetOpticalConcealment(bool concealed)
+        {
+            if (_opticallyConcealed == concealed) return;
+            _opticallyConcealed = concealed;
+            if (bodyRenderers == null) return;
+            for (var i = 0; i < bodyRenderers.Length; i++)
+            {
+                if (bodyRenderers[i] != null) bodyRenderers[i].enabled = !concealed;
+            }
+        }
+
+        private void UpdateThermalEmission(bool thermalActive)
+        {
+            if (_lastThermalState == thermalActive || bodyRenderers == null) return;
+            _lastThermalState = thermalActive;
+            var mpb = new MaterialPropertyBlock();
+            var col = thermalActive ? new Color(1.0f, 0.52f, 0.14f, 1f) * 1.8f : Color.black;
+            for (var i = 0; i < bodyRenderers.Length; i++)
+            {
+                var mr = bodyRenderers[i];
+                if (mr == null) continue;
+                mr.GetPropertyBlock(mpb);
+                mpb.SetColor(EmissionColor, col);
+                mr.SetPropertyBlock(mpb);
+            }
+        }
 
         public bool HasIntactRiotShield => Archetype == EnemyArchetype.Shielder && _riotShieldIntact;
         private float _flankSign = 1f;
@@ -315,8 +362,8 @@ namespace Enemies
             if (bossShieldVisual != null) bossShieldVisual.SetActive(false);
             if (railLaserLine != null) railLaserLine.enabled = false;
 
-            var missionScale = 1f + (StoryDirector.ActiveMissionIndex - 1) * 0.10f;
-            var waveScale = (1f + (_activeWaveNumber - 1) * 0.11f) * missionScale;
+            var missionScale = 1f + (StoryDirector.ActiveMissionIndex - 1) * 0.12f;
+            var waveScale = (1f + (_activeWaveNumber - 1) * 0.09f) * missionScale;
 
             var bossUsesExoBody = kind == EnemyArchetype.Boss && _bossBehavior == BossBehaviorKind.VolkovJuggernaut;
             _riotShieldIntact = kind == EnemyArchetype.Shielder;
@@ -336,11 +383,11 @@ namespace Enemies
                 case EnemyArchetype.Boss:
                     MaxHp = _bossBehavior switch
                     {
-                        BossBehaviorKind.WardenBarge => 520f,
-                        BossBehaviorKind.GoliathRail => 660f,
-                        BossBehaviorKind.VolkovJuggernaut => 790f,
-                        BossBehaviorKind.RadekApex => 890f,
-                        _ => 1040f
+                        BossBehaviorKind.WardenBarge => 680f,
+                        BossBehaviorKind.GoliathRail => 880f,
+                        BossBehaviorKind.VolkovJuggernaut => 1080f,
+                        BossBehaviorKind.RadekApex => 1220f,
+                        _ => 1480f
                     };
                     _moveSpeed = _bossBehavior switch
                     {
@@ -350,7 +397,7 @@ namespace Enemies
                         _ => 2.45f
                     };
                     _contactDamage = 28f;
-                    _rangedDamage = 10f + (StoryDirector.ActiveMissionIndex - 1) * 1.5f;
+                    _rangedDamage = 11f + (StoryDirector.ActiveMissionIndex - 1) * 1.6f;
                     _projectileSpeed = 25f;
                     _scoreValue = 1800;
                     _bossDisplayTitle = StoryDirector.GetBossCallsign(_activeWaveNumber);
@@ -366,20 +413,20 @@ namespace Enemies
                     break;
 
                 case EnemyArchetype.Heavy:
-                    MaxHp = 112f * waveScale;
+                    MaxHp = 135f * waveScale;
                     _moveSpeed = 3.15f + Mathf.Min(1.0f, _activeWaveNumber * 0.12f);
                     _contactDamage = 20f;
-                    _rangedDamage = 6f + Mathf.Min(3.5f, _activeWaveNumber * 0.35f);
+                    _rangedDamage = 6.5f + Mathf.Min(3.5f, _activeWaveNumber * 0.35f);
                     _projectileSpeed = 26f + Mathf.Min(3.5f, _activeWaveNumber * 0.40f);
                     _scoreValue = 250;
                     ConfigureHeavyOperatorIk(1.22f);
                     break;
 
                 case EnemyArchetype.Sniper:
-                    MaxHp = 38f * waveScale;
+                    MaxHp = 44f * waveScale;
                     _moveSpeed = 3.95f + Mathf.Min(1.0f, _activeWaveNumber * 0.10f);
                     _contactDamage = 8f;
-                    _rangedDamage = 24f + Mathf.Min(8f, _activeWaveNumber * 1.4f);
+                    _rangedDamage = 22f + Mathf.Min(8f, _activeWaveNumber * 1.2f);
                     _projectileSpeed = 62f;
                     _scoreValue = 220;
                     _aggroRadius = Mathf.Max(_aggroRadius, 32f);
@@ -406,10 +453,10 @@ namespace Enemies
                     break;
 
                 case EnemyArchetype.Shielder:
-                    MaxHp = 132f * waveScale;
+                    MaxHp = 150f * waveScale;
                     _moveSpeed = 3.35f + Mathf.Min(0.8f, _activeWaveNumber * 0.10f);
                     _contactDamage = 18f;
-                    _rangedDamage = 5.5f + Mathf.Min(2.5f, _activeWaveNumber * 0.25f);
+                    _rangedDamage = 6.0f + Mathf.Min(2.5f, _activeWaveNumber * 0.25f);
                     _projectileSpeed = 23f;
                     _scoreValue = 260;
                     ConfigureHeavyOperatorIk(1.16f);
@@ -417,10 +464,10 @@ namespace Enemies
                     break;
 
                 default:
-                    MaxHp = 46f * waveScale;
+                    MaxHp = 52f * waveScale;
                     _moveSpeed = 4.35f + Mathf.Min(1.5f, _activeWaveNumber * 0.16f);
                     _contactDamage = 12f;
-                    _rangedDamage = 6.5f + Mathf.Min(3.2f, _activeWaveNumber * 0.30f);
+                    _rangedDamage = 7.0f + Mathf.Min(3.5f, _activeWaveNumber * 0.30f);
                     _projectileSpeed = 24f + Mathf.Min(3.5f, _activeWaveNumber * 0.40f);
                     _scoreValue = 100;
                     transform.localScale = Vector3.one;
@@ -940,7 +987,8 @@ namespace Enemies
             if (_fireCooldown > 0f) return;
 
             var muzzlePos = ActiveWeaponMuzzle != null ? ActiveWeaponMuzzle.position : transform.position + Vector3.up * 1.15f;
-            if (!TacticalNavigationUtility.HasClearLineOfSight(muzzlePos, targetTf.position + Vector3.up * 0.9f))
+            if (ModernWarfareDirector.IsLineBlockedBySmoke(muzzlePos, targetTf.position + Vector3.up * 0.9f) ||
+                !TacticalNavigationUtility.HasClearLineOfSight(muzzlePos, targetTf.position + Vector3.up * 0.9f))
             {
                 _fireCooldown = 0.25f;
                 return;
@@ -978,6 +1026,12 @@ namespace Enemies
             }
 
             var muzzlePos = ActiveWeaponMuzzle != null ? ActiveWeaponMuzzle.position : transform.position + Vector3.up * 1.18f;
+            if (ModernWarfareDirector.IsLineBlockedBySmoke(muzzlePos, targetTf.position + Vector3.up * 0.92f))
+            {
+                _sniperLaserLocking = false;
+                if (railLaserLine != null) railLaserLine.enabled = false;
+                return;
+            }
             if (_sniperLaserLocking)
             {
                 _sniperAimTimer -= dt;
@@ -998,12 +1052,12 @@ namespace Enemies
                 {
                     const float maxSightRange = 25.5f;
                     var beamEnd = muzzlePos + _sniperLockedDir * maxSightRange;
-                    var hitCount = Physics.RaycastNonAlloc(muzzlePos, _sniperLockedDir, SniperSightRayBuffer, maxSightRange, ~0, QueryTriggerInteraction.Ignore);
+                    var hitCount = Physics.RaycastNonAlloc(muzzlePos, _sniperLockedDir, SniperSightRayBuffer, maxSightRange, Combat.Projectile.GetCombatHitLayerMask(), QueryTriggerInteraction.Ignore);
                     var bestDist = maxSightRange;
                     for (var i = 0; i < hitCount; i++)
                     {
                         var h = SniperSightRayBuffer[i];
-                        if (h.collider == null || h.collider.GetComponentInParent<EnemyController>() != null) continue;
+                        if (h.collider == null || Combat.Projectile.ResolveColliderTarget(h.collider).Kind == Combat.Projectile.TargetKind.Enemy) continue;
                         if (h.distance < bestDist)
                         {
                             bestDist = h.distance;
@@ -1153,6 +1207,41 @@ namespace Enemies
             VFXManager.Instance?.Play(VfxKind.MuzzleFlash, origin, tint);
             AudioManager.Instance?.PlayEnemyShoot(audioPitch, 0.32f);
             ShotsFiredCount++;
+            _lastFiredTime = Time.time;
+        }
+
+        private void StepSoftFogOfWar(PlayerController player, float dt)
+        {
+            if (ShootingRangeController.IsShootingRangeActive || Archetype == EnemyArchetype.Boss || player == null || player.IsDead)
+            {
+                SetOpticalConcealment(false);
+                return;
+            }
+
+            _fowCheckTimer -= dt;
+            if (_fowCheckTimer > 0f) return;
+            _fowCheckTimer = 0.15f;
+
+            var pos = transform.position + Vector3.up * 0.9f;
+            if (player.IsThermalActive || player.IsUavReconActive ||
+                (Time.time - _lastFiredTime) < 3.5f ||
+                ModernWarfareDirector.IsRevealedByFriendlyRecon(pos))
+            {
+                SetOpticalConcealment(false);
+                return;
+            }
+
+            var pPos = player.transform.position + Vector3.up * 1.1f;
+            var distSq = (pPos - pos).sqrMagnitude;
+            if (distSq <= 8.5f * 8.5f)
+            {
+                SetOpticalConcealment(false);
+                return;
+            }
+
+            var visible = !ModernWarfareDirector.IsLineBlockedBySmoke(pPos, pos) &&
+                          TacticalNavigationUtility.HasClearLineOfSight(pPos, pos);
+            SetOpticalConcealment(!visible);
         }
 
         private void StepWardenBargeBoss(PlayerController player, Transform targetTf, float dt)
@@ -1495,6 +1584,7 @@ namespace Enemies
             AudioManager.Instance?.PlayEnemyShoot(audioPitch, Archetype == EnemyArchetype.Boss ? 0.30f : 0.20f);
 
             ShotsFiredCount++;
+            _lastFiredTime = Time.time;
         }
 
         public void ApplyDamage(float dmg, Vector3 hitPoint, Vector3 shotDir, bool isCrit = false, bool isExplosive = false)
@@ -1654,6 +1744,8 @@ namespace Enemies
         {
             if (IsDead) return;
             IsDead = true;
+            SetOpticalConcealment(false);
+            SuppressionLevel = 0f;
             HaltNavAgent();
             CurrentBehaviorState = "DEAD";
             var rootCol = GetComponent<Collider>();

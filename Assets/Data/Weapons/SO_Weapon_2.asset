@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: eea7b7423a5e7664a97d0c315c76c2e6, type: 3}
+  m_Name: SO_Weapon_2
+  m_EditorClassIdentifier: FPS.Runtime::Data.WeaponDefinitionSO
+  weaponId: 2
+  weaponType: 2
+  displayName: MK14 EBR
+  caliberLabel: 7.62x51 AP
+  reloadStyle: 0
+  magazineCapacity: 12
+  reloadDuration: 1.25
+  fireInterval: 0.44
+  damage: 102
+  projectilesPerShot: 1
+  projectileSpeed: 64
+  baseSpreadDeg: 0.2
+  moveSpeedMultiplier: 1
+  hudTitle: MK14 EBR
+  barShortLabel: MK14
+  shortTag: 7.62 SEMI
+  caliberModeDescription: "5.56x45 NATO \xB7 800 RPM"
+  unlockCostCredits: 260
+  burstFollowupCount: 0
+  burstFollowupInterval: 0.044
+  pierceCount: 3
+  explosionRadius: 0
+  proximityAirburstRadius: 0
+  ricochetCount: 0
+  gravityArc: 0
+  ejectsShotgunShell: 0
+  tracerColor: {r: 1, g: 0.78, b: 0.28, a: 1}
+  tracerVisualScale: {x: 0.028, y: 0.5, z: 0.028}
+  cameraShakeIntensity: 0.055
+  recoilKickLocal: {x: 0, y: 0.005, z: -0.048}
+  recoilPitchRiseDeg: 4.2
+  bloomPerShot: 0.35
+  audioPitch: 1
+  audioVolume: 0.56

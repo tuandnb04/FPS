@@ -86,6 +86,8 @@ namespace Enemies
         private readonly List<EnemyController> _activeEnemies = new();
         private readonly List<PickupItem> _activePickups = new();
         private readonly List<GameObject> _activeHazards = new();
+        private readonly Stack<GameObject> _hazardQuadPool = new(8);
+        private MaterialPropertyBlock _hazardMpb;
         private readonly List<CampaignObjectiveNode> _objectiveNodes = new(8);
         private readonly List<WalkableZoneRect> _walkableZones = new(10);
 
@@ -299,6 +301,19 @@ namespace Enemies
 
         private void OnDestroy()
         {
+            StopAllCoroutines();
+            if (_enemyPrimaryMat != null) { Destroy(_enemyPrimaryMat); _enemyPrimaryMat = null; }
+            if (_enemySecondaryMat != null) { Destroy(_enemySecondaryMat); _enemySecondaryMat = null; }
+            if (_enemyWeaponMat != null) { Destroy(_enemyWeaponMat); _enemyWeaponMat = null; }
+            if (_bossArmorMat != null) { Destroy(_bossArmorMat); _bossArmorMat = null; }
+            if (_bossTrimMat != null) { Destroy(_bossTrimMat); _bossTrimMat = null; }
+            if (_bossShieldMat != null) { Destroy(_bossShieldMat); _bossShieldMat = null; }
+            if (_pickupMat != null) { Destroy(_pickupMat); _pickupMat = null; }
+            if (_hazardRingMat != null) { Destroy(_hazardRingMat); _hazardRingMat = null; }
+            if (_objectiveTerminalMat != null) { Destroy(_objectiveTerminalMat); _objectiveTerminalMat = null; }
+            if (_objectiveC4Mat != null) { Destroy(_objectiveC4Mat); _objectiveC4Mat = null; }
+            if (_intelTerminalMat != null) { Destroy(_intelTerminalMat); _intelTerminalMat = null; }
+            if (_laserSightMat != null) { Destroy(_laserSightMat); _laserSightMat = null; }
             if (Instance == this)
             {
                 Instance = null;
@@ -565,21 +580,21 @@ namespace Enemies
             weaponAnchor.transform.localPosition = new Vector3(0.12f, 1.12f, 0.35f);
 
             var ak74Obj = BuildEnemyWeapon(
-                "EnemyWeapon_AK74", weaponAnchor.transform, enemyAk74Mesh, 0.65f,
-                new Vector3(0f, -0.024f, 0.175f), new Vector3(0f, -0.060f, -0.036f), new Vector3(0f, 0.015f, 0.569f),
+                "EnemyWeapon_AK74", weaponAnchor.transform, enemyAk74Mesh, 0.72f,
+                new Vector3(0f, -0.024f, 0.195f), new Vector3(0f, -0.062f, -0.040f), new Vector3(0f, 0.017f, 0.630f),
                 out var ak74LeftGrip, out var ak74RightGrip, out var ak74Muzzle,
                 enemyMagAkCurvedMesh, new Vector3(0f, -0.105f, 0.080f), new Vector3(0f, 0f, 3f), enemyMagAkMat);
 
             var pkmObj = BuildEnemyWeapon(
-                "EnemyWeapon_PKM", weaponAnchor.transform, enemyPkmMesh, 0.68f,
-                new Vector3(0f, -0.026f, 0.210f), new Vector3(0f, -0.064f, -0.044f), new Vector3(0f, 0.019f, 0.656f),
+                "EnemyWeapon_PKM", weaponAnchor.transform, enemyPkmMesh, 0.74f,
+                new Vector3(0f, -0.026f, 0.225f), new Vector3(0f, -0.066f, -0.048f), new Vector3(0f, 0.021f, 0.720f),
                 out var pkmLeftGrip, out var pkmRightGrip, out var pkmMuzzle,
                 enemyMagBoxDrumMesh, new Vector3(0.025f, -0.100f, 0.110f), Vector3.zero, enemyMagDrumMat);
             pkmObj.SetActive(false);
 
             var sniperObj = BuildEnemyWeapon(
-                "EnemyWeapon_Sniper", weaponAnchor.transform, sniperRifleMesh != null ? sniperRifleMesh : enemyAk74Mesh, 0.70f,
-                new Vector3(0f, -0.022f, 0.210f), new Vector3(0f, -0.070f, -0.070f), new Vector3(0f, 0.022f, 0.790f),
+                "EnemyWeapon_Sniper", weaponAnchor.transform, sniperRifleMesh != null ? sniperRifleMesh : enemyAk74Mesh, 0.74f,
+                new Vector3(0f, -0.022f, 0.220f), new Vector3(0f, -0.072f, -0.074f), new Vector3(0f, 0.024f, 0.840f),
                 out var sniperLeftGrip, out var sniperRightGrip, out var sniperMuzzle);
             sniperObj.SetActive(false);
 
@@ -892,6 +907,7 @@ namespace Enemies
             if (CurrentStage > 1)
             {
                 StoryDirector.NotifyStageStarted(CurrentStage);
+                StoryDirector.NotifyMidMissionBanter(missionIndex, CurrentStage);
                 if (PlayerController.Instance != null)
                 {
                     var dropPos = ClampPositionToUnlockedSectors(PlayerController.Instance.transform.position + Vector3.forward * 2.2f);
@@ -1570,16 +1586,13 @@ namespace Enemies
             {
                 _remainingReinforcements = 0;
                 ClearRemainingEnemiesBeforeStageTransition();
-                if (missionIndex == 5)
+                if (GameManager.Instance != null)
                 {
-                    if (GameManager.Instance != null)
-                    {
-                        GameManager.Instance.PresentAct4CoreChoice();
-                    }
-                    else
-                    {
-                        CompleteAct4CoreDecision(CampaignEndingKind.SilentKillSwitch);
-                    }
+                    GameManager.Instance.PresentActMoralDilemma(missionIndex);
+                }
+                else if (missionIndex == 5)
+                {
+                    CompleteAct4CoreDecision(CampaignEndingKind.SilentKillSwitch);
                 }
                 else
                 {
@@ -1606,11 +1619,30 @@ namespace Enemies
             _activeEnemies.Clear();
         }
 
+        public void CompleteActMoralDilemma(int actIndex, bool choseOptionA)
+        {
+            var banner = actIndex switch
+            {
+                1 => choseOptionA ? "HOLDING QUAY FOR WRAITH-2 // FIGHT TO THE BOAT!" : "QUAY ABANDONED // BOARD GUNBOAT NOW!",
+                2 => choseOptionA ? "REYES PULLED CLEAR // BREACH NORTH TUNNEL!" : "BIO-ASH DRIVE SECURED (+250 CR) // ESCAPE NORTH!",
+                3 => choseOptionA ? "ROURKE SAVED // BOARD FREIGHT LIFT TOGETHER!" : "BULKHEAD SEALED // ASCEND TO BLACKCREST!",
+                _ => choseOptionA ? "SUB-CELL 04 VECTOR LOCKED // BOARD VALKYRIE-6!" : "DIRECT VAULT DROP // BOARD VALKYRIE-6!"
+            };
+            UIManager.Instance?.ShowMilestoneBanner(banner);
+            BeginCampaignStage(8);
+            if (actIndex == 1 && choseOptionA)
+            {
+                _remainingReinforcements += 4;
+            }
+        }
+
         public void CompleteAct4CoreDecision(CampaignEndingKind choice)
         {
-            var banner = choice == CampaignEndingKind.BroadcastBlackout
-                ? "BLACKOUT LEDGER BROADCAST // HOLD COURTYARD FOR VALKYRIE-6!"
-                : "SPIRE DARK // SURVIVE EXTRACTION TO VALKYRIE-6!";
+            var banner = choice == CampaignEndingKind.VanguardUnbroken
+                ? "SUB-CELL 04 BREACHED // RESCUE DANIEL & HOLD FOR VALKYRIE-6!"
+                : (choice == CampaignEndingKind.BroadcastBlackout
+                    ? "BLACKOUT LEDGER BROADCAST // HOLD COURTYARD FOR VALKYRIE-6!"
+                    : "SPIRE DARK // SURVIVE EXTRACTION TO VALKYRIE-6!");
             UIManager.Instance?.ShowMilestoneBanner(banner);
             BeginCampaignStage(8);
         }
@@ -1712,26 +1744,39 @@ namespace Enemies
             StartCoroutine(HazardTelegraphRoutine(new Vector3(worldPos.x, 0.04f, worldPos.z), radius, dmg));
         }
 
+        private GameObject GetOrCreateHazardQuad()
+        {
+            while (_hazardQuadPool.Count > 0)
+            {
+                var pooled = _hazardQuadPool.Pop();
+                if (pooled != null)
+                {
+                    pooled.SetActive(true);
+                    return pooled;
+                }
+            }
+
+            var ringGo = new GameObject("BossHazardTelegraph");
+            ringGo.transform.SetParent(_hazardRoot, false);
+            ringGo.AddComponent<MeshFilter>().sharedMesh = VFXManager.GetOrCreateSharedQuadMesh();
+            var mr = ringGo.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = _hazardRingMat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            return ringGo;
+        }
+
         private IEnumerator HazardTelegraphRoutine(Vector3 center, float radius, float dmg)
         {
-            var ringGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            ringGo.name = "BossHazardTelegraph";
-            ringGo.transform.SetParent(_hazardRoot, false);
+            var ringGo = GetOrCreateHazardQuad();
             ringGo.transform.position = new Vector3(center.x, 0.03f, center.z);
             ringGo.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
             ringGo.transform.localScale = new Vector3(radius * 2f, radius * 2f, 1f);
-            var c = ringGo.GetComponent<Collider>();
-            if (c != null) Destroy(c);
 
             var mr = ringGo.GetComponent<MeshRenderer>();
-            if (mr != null)
-            {
-                mr.sharedMaterial = _hazardRingMat;
-                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            }
             _activeHazards.Add(ringGo);
 
-            var block = new MaterialPropertyBlock();
+            _hazardMpb ??= new MaterialPropertyBlock();
             var elapsed = 0f;
             const float windup = 1.15f;
             while (elapsed < windup)
@@ -1747,8 +1792,8 @@ namespace Enemies
                     {
                         var col = Palette.Lerp(Palette.BossPurple, Palette.EnemySecondary, t);
                         col.a = 0.78f + t * 0.22f;
-                        block.SetColor(Color1, col);
-                        mr.SetPropertyBlock(block);
+                        _hazardMpb.SetColor(Color1, col);
+                        mr.SetPropertyBlock(_hazardMpb);
                     }
                 }
                 yield return null;
@@ -1787,7 +1832,8 @@ namespace Enemies
             }
 
             _activeHazards.Remove(ringGo);
-            Destroy(ringGo);
+            ringGo.SetActive(false);
+            _hazardQuadPool.Push(ringGo);
         }
 
         private void HandleEnemyFinished(EnemyController enemy, bool killedByFireteam)
@@ -1806,7 +1852,7 @@ namespace Enemies
                     for (var i = 0; i < 4; i++)
                     {
                         var offset = Quaternion.Euler(0f, i * 90f, 0f) * Vector3.forward * 1.4f;
-                        SpawnPickupAt(PickupKind.CreditCoin, center + offset, 35);
+                        SpawnPickupAt(PickupKind.CreditCoin, center + offset, 45);
                     }
                 }
                 else
@@ -1821,7 +1867,7 @@ namespace Enemies
                             SpawnPickupAt(PickupKind.Medkit, enemy.transform.position);
                             break;
                         case < 0.64f:
-                            SpawnPickupAt(PickupKind.CreditCoin, enemy.transform.position, (enemy.Archetype == EnemyArchetype.Heavy || enemy.Archetype == EnemyArchetype.Shielder) ? 25 : 15);
+                            SpawnPickupAt(PickupKind.CreditCoin, enemy.transform.position, (enemy.Archetype == EnemyArchetype.Heavy || enemy.Archetype == EnemyArchetype.Shielder) ? 35 : 20);
                             break;
                     }
                 }
@@ -1872,7 +1918,12 @@ namespace Enemies
 
             for (var i = _activeHazards.Count - 1; i >= 0; i--)
             {
-                if (_activeHazards[i] != null) Destroy(_activeHazards[i]);
+                var h = _activeHazards[i];
+                if (h != null)
+                {
+                    h.SetActive(false);
+                    _hazardQuadPool.Push(h);
+                }
             }
             _activeHazards.Clear();
 

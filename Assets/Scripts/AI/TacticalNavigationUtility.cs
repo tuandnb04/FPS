@@ -25,15 +25,15 @@ namespace AI
             var dist = delta.magnitude;
             if (dist < 0.6f) return true;
 
-            var hits = Physics.RaycastNonAlloc(start, delta / dist, LosBuffer, dist - 0.35f, ~0, QueryTriggerInteraction.Ignore);
+            var hits = Physics.RaycastNonAlloc(start, delta / dist, LosBuffer, dist - 0.35f, Projectile.GetCombatHitLayerMask(), QueryTriggerInteraction.Ignore);
             for (var i = 0; i < hits; i++)
             {
                 var col = LosBuffer[i].collider;
                 if (col == null) continue;
-                if (col.GetComponentInParent<PlayerController>() != null ||
-                    col.GetComponentInParent<SquadMemberController>() != null ||
-                    col.GetComponentInParent<EnemyController>() != null ||
-                    col.GetComponentInParent<Projectile>() != null)
+                var target = Combat.Projectile.ResolveColliderTarget(col);
+                if (target.Kind is Combat.Projectile.TargetKind.Player
+                    or Combat.Projectile.TargetKind.SquadAlly
+                    or Combat.Projectile.TargetKind.Enemy)
                 {
                     continue;
                 }
@@ -146,10 +146,10 @@ namespace AI
             fromTarget.Normalize();
 
             var dirToAgent = fromTarget;
-            float[] angles = { 54f * flankSign, 82f * flankSign, -54f * flankSign };
-            foreach (var deg in angles)
+            System.Span<float> angles = stackalloc float[3] { 54f * flankSign, 82f * flankSign, -54f * flankSign };
+            for (var i = 0; i < 3; i++)
             {
-                var offsetDir = Quaternion.Euler(0f, deg, 0f) * dirToAgent;
+                var offsetDir = Quaternion.Euler(0f, angles[i], 0f) * dirToAgent;
                 var candidate = targetPos + offsetDir * orbitRadius;
                 if (!TryGetReachablePoint(agentPos, candidate, out var validPoint, 3.0f)) continue;
                 flankWorldPos = validPoint;

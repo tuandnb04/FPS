@@ -28,7 +28,7 @@ namespace Editor
     /// Deterministic idempotent builder creating materials, textures, URP lighting,
     /// Blender hard-surface geometry, player rig, Cinemachine rig, audio/VFX/feel/save directors, and 6-state uGUI shell.
     /// </summary>
-    public static class SceneSetupBuilder
+    public static partial class SceneSetupBuilder
     {
         private static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
         private static readonly int SkyTint = Shader.PropertyToID("_SkyTint");
@@ -168,6 +168,16 @@ namespace Editor
             public Sprite[] WeaponIcons;
         }
 
+        [MenuItem("Vanguard/Refresh Systems & UI Only (Preserve Hand-Edited Level)")]
+        public static void RefreshSystemsPreservingEnvironment()
+        {
+            EnsureFolders();
+            EnsurePhysicsLayersAndMatrix();
+            EnsureAllMaterialsInstanced();
+            AssetDatabase.SaveAssets();
+            Debug.Log("[SceneSetupBuilder] Refreshed physics matrix, folders, and materials without touching hand-edited level geometry.");
+        }
+
         [MenuItem("Vanguard/Rebuild All 5 Campaign Scenes")]
         public static void BuildAllCampaignScenes()
         {
@@ -175,9 +185,39 @@ namespace Editor
             EnsurePhysicsLayersAndMatrix();
             ConfigureUrpAssetOptimization();
 
-            var meshes = LoadVanguardMeshes();
+            var meshes = LoadVanguardMeshes(preserveExistingPrefabs: true);
+            var uiSprites = BuildOrLoadUiSprites(meshes);
+            var floorGridTex = SaveRepeatingTextureAsset(UISpriteFactory.GetTacticalFloorTexture(), TexturesDir + "/Tex_TacticalFloorGrid.png");
 
-            var uiSprites = new UiSpritePack
+            var scenePaths = new string[StoryDirector.CampaignMissionCount];
+            for (var m = 1; m <= StoryDirector.CampaignMissionCount; m++)
+            {
+                scenePaths[m - 1] = "Assets/Scenes/" + StoryDirector.GetMissionSceneName(m) + ".unity";
+                BuildMissionScene(m, scenePaths[m - 1], meshes, uiSprites, floorGridTex);
+            }
+
+            const string rangeScenePath = "Assets/Scenes/ShootingRange.unity";
+            var includeRange = File.Exists(rangeScenePath);
+            var buildScenes = new EditorBuildSettingsScene[scenePaths.Length + (includeRange ? 1 : 0)];
+            for (var i = 0; i < scenePaths.Length; i++)
+            {
+                buildScenes[i] = new EditorBuildSettingsScene(scenePaths[i], true);
+            }
+            if (includeRange)
+            {
+                buildScenes[scenePaths.Length] = new EditorBuildSettingsScene(rangeScenePath, true);
+            }
+            EditorBuildSettings.scenes = buildScenes;
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            EditorSceneManager.OpenScene(scenePaths[0], OpenSceneMode.Single);
+            Debug.Log("[SceneSetupBuilder] Rebuilt all 5 Campaign Scenes and registered them cleanly in EditorBuildSettings.");
+        }
+
+        private static UiSpritePack BuildOrLoadUiSprites(VanguardMeshPack meshes)
+        {
+            return new UiSpritePack
             {
                 Solid = SaveSpriteAsset(UISpriteFactory.GetSolidRectSprite(), TexturesDir + "/Tex_SolidRect.png", FilterMode.Point),
                 Rounded = SaveSpriteAsset(UISpriteFactory.GetRoundedRectSprite(), TexturesDir + "/Tex_RoundedRect.png", FilterMode.Bilinear, new Vector4(10f, 10f, 10f, 10f)),
@@ -234,27 +274,6 @@ namespace Editor
                     RenderWeaponSilhouetteAsset(meshes.WeaponXM25, TexturesDir + "/Tex_Icon_Weapon_9.png", meshes.MagDmrBox, new Vector3(0f, -0.105f, -0.145f))
                 }
             };
-
-            var floorGridTex = SaveRepeatingTextureAsset(UISpriteFactory.GetTacticalFloorTexture(), TexturesDir + "/Tex_TacticalFloorGrid.png");
-
-            var scenePaths = new string[StoryDirector.CampaignMissionCount];
-            for (var m = 1; m <= StoryDirector.CampaignMissionCount; m++)
-            {
-                scenePaths[m - 1] = "Assets/Scenes/" + StoryDirector.GetMissionSceneName(m) + ".unity";
-                BuildMissionScene(m, scenePaths[m - 1], meshes, uiSprites, floorGridTex);
-            }
-
-            var buildScenes = new EditorBuildSettingsScene[scenePaths.Length];
-            for (var i = 0; i < scenePaths.Length; i++)
-            {
-                buildScenes[i] = new EditorBuildSettingsScene(scenePaths[i], true);
-            }
-            EditorBuildSettings.scenes = buildScenes;
-
-            AssetDatabase.SaveAssets();
-            AssetDatabase.Refresh();
-            EditorSceneManager.OpenScene(scenePaths[0], OpenSceneMode.Single);
-            Debug.Log("[SceneSetupBuilder] Rebuilt all 5 Campaign Scenes and registered them cleanly in EditorBuildSettings.");
         }
 
         private static Vector3 GetMissionSpawnPosition(int missionIndex)
@@ -451,6 +470,14 @@ namespace Editor
                 meshes.WeaponMats.OliveDrab);
 
             var ui = BuildGameCanvasAndUI(missionIndex, systemsRoot, uiSprites);
+            BuildOrLoadRangeDataAndAssets(out var weaponDefs, out _, out _, out _);
+            player.Weapon.BindWeaponDefinitions(weaponDefs);
+            var audioMgr = systemsRoot.GetComponent<AudioManager>();
+            if (audioMgr != null)
+            {
+                var audioBank = AssetDatabase.LoadAssetAtPath<AudioBankSO>("Assets/Data/Audio/SO_AudioBank.asset");
+                if (audioBank != null) audioMgr.BindAudioBank(audioBank);
+            }
             var cutscene = systemsRoot.AddComponent<CutsceneDirector>();
             cutscene.BindSceneProps(
                 campaignProps.Gate1Left,
@@ -472,7 +499,7 @@ namespace Editor
             Debug.Log("[SceneSetupBuilder] Rebuilt mission scene: " + scenePath);
         }
 
-        private static VanguardMeshPack LoadVanguardMeshes()
+        private static VanguardMeshPack LoadVanguardMeshes(bool preserveExistingPrefabs = false)
         {
             var pack = new VanguardMeshPack();
             if (!File.Exists(FbxAssetPath))
@@ -553,6 +580,29 @@ namespace Editor
                 out pack.ArmorPauldron);
 
             var arsenal = ProBuilderKitBuilder.BuildOrLoadUnifiedArsenalMeshes(matPropFallback);
+            var pbChars = ProBuilderKitBuilder.BuildOrLoadProBuilderCharacterAndVehicleMeshes(matPropFallback);
+            pack.PlayerTorso = pbChars.CharTorso;
+            pack.PlayerChestRig = pbChars.CharChestRig;
+            pack.PlayerHelmet = pbChars.CharHelmet;
+            pack.PlayerVisor = pbChars.CharVisor;
+            pack.HeadBoonieHat = pbChars.CharBoonieHat;
+            pack.HeadSkullMask = pbChars.CharSkullMask;
+            pack.PlayerLimb = pbChars.CharLimb;
+            pack.PlayerUpperArm = pbChars.CharUpperArm;
+            pack.PlayerForearm = pbChars.CharForearm;
+            pack.ChaserTorso = pbChars.EnemyChaserTorso;
+            pack.ChaserHead = pbChars.EnemyChaserHead;
+            pack.HeavyTorso = pbChars.EnemyHeavyTorso;
+            pack.HeavyCrown = pbChars.EnemyHeavyCrown;
+            pack.BossTorso = pbChars.EnemyBossTorso;
+            pack.BossTurret = pbChars.EnemyBossTurret;
+            pack.EnemyArm = pbChars.CharUpperArm;
+            pack.EnvHMMWV = pbChars.VehicleHMMWV;
+            pack.VehicleBlackhawk = pbChars.VehicleBlackhawk;
+            pack.VehicleBlackhawkRotor = pbChars.VehicleBlackhawkRotor;
+            pack.PickupMedkit = pbChars.PickupMedkit;
+            pack.PickupCreditCoin = pbChars.PickupCreditCoin;
+            pack.PlayerJetpack = pack.FieldPack;
             if (arsenal.PulseRifle != null) pack.WeaponPulseRifle = arsenal.PulseRifle;
             if (arsenal.Shotgun != null) pack.WeaponShotgun = arsenal.Shotgun;
             if (arsenal.RailgunDmr != null) pack.WeaponRailgun = arsenal.RailgunDmr;
@@ -577,15 +627,15 @@ namespace Editor
 
             var weaponPalette = new ProBuilderKitBuilder.WeaponMaterialPalette
             {
-                Steel = SaveOrUpdateLitMaterial("Mat_WeaponSteel", new Color(0.50f, 0.54f, 0.58f, 1f), 0.42f, 0.52f, false, 0f),
-                DarkPolymer = SaveOrUpdateLitMaterial("Mat_WeaponPolymerDark", new Color(0.24f, 0.26f, 0.29f, 1f), 0.15f, 0.38f, false, 0f),
-                CoyoteTan = SaveOrUpdateLitMaterial("Mat_WeaponCoyoteTan", new Color(0.76f, 0.64f, 0.44f, 1f), 0.10f, 0.34f, false, 0f),
-                OliveDrab = SaveOrUpdateLitMaterial("Mat_WeaponOliveDrab", new Color(0.42f, 0.50f, 0.34f, 1f), 0.12f, 0.36f, false, 0f),
-                Wood = SaveOrUpdateLitMaterial("Mat_WeaponWood", new Color(0.62f, 0.40f, 0.24f, 1f), 0.08f, 0.40f, false, 0f),
-                ShotgunShellRed = SaveOrUpdateLitMaterial("Mat_ShotgunShellRed", new Color(0.84f, 0.22f, 0.18f, 1f), 0.18f, 0.48f, false, 0f)
+                Steel = SaveOrUpdateLitMaterial("Mat_WeaponSteel", new Color(0.56f, 0.60f, 0.65f, 1f), 0.62f, 0.56f, false, 0f),
+                DarkPolymer = SaveOrUpdateLitMaterial("Mat_WeaponPolymerDark", new Color(0.28f, 0.31f, 0.35f, 1f), 0.12f, 0.34f, false, 0f),
+                CoyoteTan = SaveOrUpdateLitMaterial("Mat_WeaponCoyoteTan", new Color(0.72f, 0.61f, 0.45f, 1f), 0.08f, 0.32f, false, 0f),
+                OliveDrab = SaveOrUpdateLitMaterial("Mat_WeaponOliveDrab", new Color(0.38f, 0.44f, 0.34f, 1f), 0.10f, 0.32f, false, 0f),
+                Wood = SaveOrUpdateLitMaterial("Mat_WeaponWood", new Color(0.56f, 0.34f, 0.20f, 1f), 0.06f, 0.42f, false, 0f),
+                ShotgunShellRed = SaveOrUpdateLitMaterial("Mat_ShotgunShellRed", new Color(0.84f, 0.22f, 0.18f, 1f), 0.14f, 0.48f, false, 0f)
             };
             pack.WeaponMats = weaponPalette;
-            pack.EditablePrefabs = ProBuilderKitBuilder.BuildOrSaveEditableWeaponPrefabs(arsenal, weaponPalette);
+            pack.EditablePrefabs = ProBuilderKitBuilder.BuildOrSaveEditableWeaponPrefabs(arsenal, weaponPalette, preserveExistingPrefabs);
 
             Debug.Log("[SceneSetupBuilder] Loaded " + byName.Count + " Blender hero FBX meshes + unified beveled modular weapon prefabs & matching detachable magazines.");
             return pack;
@@ -676,7 +726,24 @@ namespace Editor
                 rp.msaaSampleCount = 2;
                 rp.shadowDistance = 40f;
                 rp.shadowCascadeCount = 2;
+                using (var so = new SerializedObject(rp))
+                {
+                    var addLightShadows = so.FindProperty("m_AdditionalLightShadowsSupported");
+                    if (addLightShadows != null) addLightShadows.boolValue = false;
+                    var softShadow = so.FindProperty("m_SoftShadowQuality");
+                    if (softShadow != null) softShadow.intValue = 1;
+                    var fastSrgb = so.FindProperty("m_UseFastSRGBLinearConversion");
+                    if (fastSrgb != null) fastSrgb.boolValue = true;
+                    var srpBatcher = so.FindProperty("m_UseSRPBatcher");
+                    if (srpBatcher != null) srpBatcher.boolValue = true;
+                    so.ApplyModifiedPropertiesWithoutUndo();
+                }
                 EditorUtility.SetDirty(rp);
+            }
+            if (GraphicsSettings.defaultRenderPipeline == null)
+            {
+                var pcRp = AssetDatabase.LoadAssetAtPath<RenderPipelineAsset>("Assets/Settings/PC_RPAsset.asset");
+                if (pcRp != null) GraphicsSettings.defaultRenderPipeline = pcRp;
             }
             AssetDatabase.SaveAssets();
         }
@@ -882,7 +949,9 @@ namespace Editor
                 importer.filterMode = FilterMode.Bilinear;
                 importer.mipmapEnabled = true;
                 importer.sRGBTexture = true;
-                importer.textureCompression = TextureImporterCompression.Uncompressed;
+                importer.textureCompression = TextureImporterCompression.Compressed;
+                importer.crunchedCompression = true;
+                importer.compressionQuality = 75;
                 importer.SaveAndReimport();
             }
 
@@ -1720,7 +1789,7 @@ namespace Editor
             visualRoot.transform.SetParent(root.transform, false);
 
             // Operator Plate Carrier & Combat Torso (Blender custom meshes)
-            var matWeaponSteel = SaveOrUpdateLitMaterial("Mat_WeaponSteel", new Color(0.48f, 0.52f, 0.56f, 1f), 0.35f, 0.50f, false, 0f);
+            var matWeaponSteel = SaveOrUpdateLitMaterial("Mat_WeaponSteel", new Color(0.56f, 0.60f, 0.65f, 1f), 0.62f, 0.56f, false, 0f);
             var torsoGo = CreateVisualMeshFit("Torso", meshes.PlayerTorso, PrimitiveType.Cube, visualRoot.transform, new Vector3(0f, 1.05f, 0f), new Vector3(0.58f, 0.58f, 0.38f), matPrimary);
             CreateVisualMeshFit("ChestRig", meshes.PlayerChestRig, PrimitiveType.Cube, visualRoot.transform, new Vector3(0f, 1.11f, 0.04f), new Vector3(0.62f, 0.36f, 0.34f), matSecondary);
 
@@ -1790,81 +1859,81 @@ namespace Editor
             var prefabs = meshes.EditablePrefabs.PlayerWeaponPrefabs;
 
             weaponVisuals[0] = BuildWeaponModel(
-                "Weapon_PulseRifle", weaponAnchor.transform, meshes.WeaponPulseRifle, 0.65f,
+                "Weapon_PulseRifle", weaponAnchor.transform, meshes.WeaponPulseRifle, 0.72f,
                 Vector3.zero, Vector3.zero, matWeaponSteel,
-                new Vector3(0f, -0.028f, 0.165f), new Vector3(0f, -0.060f, -0.033f), new Vector3(0f, 0.020f, 0.555f),
+                new Vector3(0f, -0.028f, 0.185f), new Vector3(0f, -0.062f, -0.036f), new Vector3(0f, 0.022f, 0.620f),
                 out weaponLeftGrips[0], out weaponRightGrips[0], out weaponMuzzleTips[0], out weaponEjectionPorts[0],
-                meshes.MagStanag, magMaterials[0], new Vector3(0f, -0.105f, 0.080f), Vector3.zero, out weaponMagVisuals[0],
+                meshes.MagStanag, magMaterials[0], new Vector3(0f, -0.105f, 0.082f), Vector3.zero, out weaponMagVisuals[0],
                 prefabs != null && prefabs.Length > 0 ? prefabs[0] : null);
 
             weaponVisuals[1] = BuildWeaponModel(
-                "Weapon_Shotgun", weaponAnchor.transform, meshes.WeaponShotgun, 0.68f,
+                "Weapon_Shotgun", weaponAnchor.transform, meshes.WeaponShotgun, 0.73f,
                 Vector3.zero, Vector3.zero, matWeaponSteel,
-                new Vector3(0f, -0.012f, 0.180f), new Vector3(0f, -0.060f, -0.055f), new Vector3(0f, 0.028f, 0.510f),
+                new Vector3(0f, -0.012f, 0.195f), new Vector3(0f, -0.062f, -0.058f), new Vector3(0f, 0.030f, 0.585f),
                 out weaponLeftGrips[1], out weaponRightGrips[1], out weaponMuzzleTips[1], out weaponEjectionPorts[1],
                 null, null, Vector3.zero, Vector3.zero, out weaponMagVisuals[1],
                 prefabs != null && prefabs.Length > 1 ? prefabs[1] : null);
 
             weaponVisuals[2] = BuildWeaponModel(
-                "Weapon_Railgun", weaponAnchor.transform, meshes.WeaponRailgun, 0.66f,
+                "Weapon_Railgun", weaponAnchor.transform, meshes.WeaponRailgun, 0.72f,
                 new Vector3(0f, 0f, -0.02f), Vector3.zero, matWeaponSteel,
-                new Vector3(0f, -0.010f, 0.195f), new Vector3(0f, -0.058f, -0.052f), new Vector3(0f, 0.020f, 0.690f),
+                new Vector3(0f, -0.010f, 0.210f), new Vector3(0f, -0.060f, -0.056f), new Vector3(0f, 0.022f, 0.765f),
                 out weaponLeftGrips[2], out weaponRightGrips[2], out weaponMuzzleTips[2], out weaponEjectionPorts[2],
                 meshes.MagDmrBox, magMaterials[2], new Vector3(0f, -0.105f, 0.085f), Vector3.zero, out weaponMagVisuals[2],
                 prefabs is { Length: > 2 } ? prefabs[2] : null);
 
             weaponVisuals[3] = BuildWeaponModel(
-                "Weapon_Rocket", weaponAnchor.transform, meshes.WeaponRocket, 0.85f,
+                "Weapon_Rocket", weaponAnchor.transform, meshes.WeaponRocket, 0.86f,
                 new Vector3(0.04f, 0.04f, -0.06f), Vector3.zero, matWeaponSteel,
-                new Vector3(0f, -0.068f, 0.136f), new Vector3(0f, -0.068f, -0.034f), new Vector3(0f, 0.025f, 0.595f),
+                new Vector3(0f, -0.068f, 0.138f), new Vector3(0f, -0.068f, -0.034f), new Vector3(0f, 0.025f, 0.605f),
                 out weaponLeftGrips[3], out weaponRightGrips[3], out weaponMuzzleTips[3], out weaponEjectionPorts[3],
-                meshes.MagRpgWarhead, magMaterials[3], new Vector3(0f, 0.029f, 0.560f), Vector3.zero, out weaponMagVisuals[3],
+                meshes.MagRpgWarhead, magMaterials[3], new Vector3(0f, 0.029f, 0.565f), Vector3.zero, out weaponMagVisuals[3],
                 prefabs != null && prefabs.Length > 3 ? prefabs[3] : null);
 
             weaponVisuals[4] = BuildWeaponModel(
-                "Weapon_AN94", weaponAnchor.transform, meshes.WeaponAN94, 0.66f,
+                "Weapon_AN94", weaponAnchor.transform, meshes.WeaponAN94, 0.72f,
                 Vector3.zero, Vector3.zero, matWeaponSteel,
-                new Vector3(0f, -0.024f, 0.180f), new Vector3(0f, -0.060f, -0.038f), new Vector3(0f, 0.017f, 0.598f),
+                new Vector3(0f, -0.024f, 0.195f), new Vector3(0f, -0.062f, -0.042f), new Vector3(0f, 0.018f, 0.665f),
                 out weaponLeftGrips[4], out weaponRightGrips[4], out weaponMuzzleTips[4], out weaponEjectionPorts[4],
                 meshes.MagAkCurved, magMaterials[4], new Vector3(0.008f, -0.105f, 0.085f), new Vector3(0f, 0f, 5f), out weaponMagVisuals[4],
                 prefabs is { Length: > 4 } ? prefabs[4] : null);
 
             weaponVisuals[5] = BuildWeaponModel(
-                "Weapon_VectorSMG", weaponAnchor.transform, meshes.WeaponVectorSMG, 0.65f,
+                "Weapon_VectorSMG", weaponAnchor.transform, meshes.WeaponVectorSMG, 0.72f,
                 new Vector3(0f, 0f, 0.02f), Vector3.zero, matWeaponSteel,
-                new Vector3(0f, -0.042f, 0.165f), new Vector3(0f, -0.060f, -0.032f), new Vector3(0f, 0.014f, 0.362f),
+                new Vector3(0f, -0.042f, 0.180f), new Vector3(0f, -0.062f, -0.035f), new Vector3(0f, 0.014f, 0.435f),
                 out weaponLeftGrips[5], out weaponRightGrips[5], out weaponMuzzleTips[5], out weaponEjectionPorts[5],
                 meshes.MagVectorStick, magMaterials[5], new Vector3(0f, -0.145f, 0.120f), Vector3.zero, out weaponMagVisuals[5],
                 prefabs is { Length: > 5 } ? prefabs[5] : null);
 
             weaponVisuals[6] = BuildWeaponModel(
-                "Weapon_M249", weaponAnchor.transform, meshes.WeaponM249, 0.68f,
+                "Weapon_M249", weaponAnchor.transform, meshes.WeaponM249, 0.74f,
                 Vector3.zero, Vector3.zero, matWeaponSteel,
-                new Vector3(0f, -0.037f, 0.245f), new Vector3(0f, -0.075f, -0.054f), new Vector3(0f, 0.016f, 0.670f),
+                new Vector3(0f, -0.038f, 0.260f), new Vector3(0f, -0.078f, -0.058f), new Vector3(0f, 0.018f, 0.730f),
                 out weaponLeftGrips[6], out weaponRightGrips[6], out weaponMuzzleTips[6], out weaponEjectionPorts[6],
                 meshes.MagM249Box, magMaterials[6], new Vector3(0.025f, -0.100f, 0.120f), Vector3.zero, out weaponMagVisuals[6],
                 prefabs is { Length: > 6 } ? prefabs[6] : null);
 
             weaponVisuals[7] = BuildWeaponModel(
-                "Weapon_M32", weaponAnchor.transform, meshes.WeaponM32, 0.72f,
+                "Weapon_M32", weaponAnchor.transform, meshes.WeaponM32, 0.76f,
                 Vector3.zero, Vector3.zero, matWeaponSteel,
-                new Vector3(0f, -0.068f, 0.223f), new Vector3(0f, -0.070f, -0.079f), new Vector3(0f, 0.023f, 0.405f),
+                new Vector3(0f, -0.070f, 0.235f), new Vector3(0f, -0.072f, -0.082f), new Vector3(0f, 0.024f, 0.440f),
                 out weaponLeftGrips[7], out weaponRightGrips[7], out weaponMuzzleTips[7], out weaponEjectionPorts[7],
                 meshes.MagM32Cylinder, magMaterials[7], new Vector3(0f, 0.015f, 0.060f), Vector3.zero, out weaponMagVisuals[7],
                 prefabs is { Length: > 7 } ? prefabs[7] : null);
 
             weaponVisuals[8] = BuildWeaponModel(
-                "Weapon_M16A4", weaponAnchor.transform, meshes.WeaponM16A4, 0.65f,
+                "Weapon_M16A4", weaponAnchor.transform, meshes.WeaponM16A4, 0.72f,
                 Vector3.zero, Vector3.zero, matWeaponSteel,
-                new Vector3(0f, -0.042f, 0.165f), new Vector3(0f, -0.060f, -0.033f), new Vector3(0f, 0.020f, 0.640f),
+                new Vector3(0f, -0.042f, 0.180f), new Vector3(0f, -0.062f, -0.036f), new Vector3(0f, 0.022f, 0.720f),
                 out weaponLeftGrips[8], out weaponRightGrips[8], out weaponMuzzleTips[8], out weaponEjectionPorts[8],
-                meshes.MagStanag, magMaterials[8], new Vector3(0f, -0.105f, 0.080f), Vector3.zero, out weaponMagVisuals[8],
+                meshes.MagStanag, magMaterials[8], new Vector3(0f, -0.105f, 0.082f), Vector3.zero, out weaponMagVisuals[8],
                 prefabs is { Length: > 8 } ? prefabs[8] : null);
 
             weaponVisuals[9] = BuildWeaponModel(
-                "Weapon_XM25", weaponAnchor.transform, meshes.WeaponXM25, 0.68f,
+                "Weapon_XM25", weaponAnchor.transform, meshes.WeaponXM25, 0.74f,
                 Vector3.zero, Vector3.zero, matWeaponSteel,
-                new Vector3(0f, -0.032f, 0.195f), new Vector3(0f, -0.060f, 0.025f), new Vector3(0f, 0.016f, 0.480f),
+                new Vector3(0f, -0.034f, 0.210f), new Vector3(0f, -0.062f, 0.028f), new Vector3(0f, 0.018f, 0.535f),
                 out weaponLeftGrips[9], out weaponRightGrips[9], out weaponMuzzleTips[9], out weaponEjectionPorts[9],
                 meshes.MagDmrBox, magMaterials[9], new Vector3(0f, -0.105f, -0.145f), Vector3.zero, out weaponMagVisuals[9],
                 prefabs is { Length: > 9 } ? prefabs[9] : null);
@@ -2039,15 +2108,32 @@ namespace Editor
                     muzzleOut = inst.transform.Find("MuzzleTip");
                     ejectionPortOut = inst.transform.Find("EjectionPort");
                     magVisualOut = inst.transform.Find("WeaponMagVisual");
-                    if (leftGripOut != null && rightGripOut != null && muzzleOut != null)
+                    if (leftGripOut == null)
                     {
-                        if (ejectionPortOut == null)
-                        {
-                            ejectionPortOut = CreateEjectionPortTransform(inst.transform);
-                        }
-                        return inst;
+                        var go = new GameObject("LeftHandGrip");
+                        go.transform.SetParent(inst.transform, false);
+                        go.transform.localPosition = leftGripLocal * uniformScale;
+                        leftGripOut = go.transform;
                     }
-                    Object.DestroyImmediate(inst);
+                    if (rightGripOut == null)
+                    {
+                        var go = new GameObject("RightHandGrip");
+                        go.transform.SetParent(inst.transform, false);
+                        go.transform.localPosition = rightGripLocal * uniformScale;
+                        rightGripOut = go.transform;
+                    }
+                    if (muzzleOut == null)
+                    {
+                        var go = new GameObject("MuzzleTip");
+                        go.transform.SetParent(inst.transform, false);
+                        go.transform.localPosition = muzzleLocal * uniformScale;
+                        muzzleOut = go.transform;
+                    }
+                    if (ejectionPortOut == null)
+                    {
+                        ejectionPortOut = CreateEjectionPortTransform(inst.transform);
+                    }
+                    return inst;
                 }
             }
 
@@ -2197,6 +2283,8 @@ namespace Editor
             SetAnchoredRect(hudCreditsText.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-28f, -7f), new Vector2(96f, 18f));
 
             var radarFieldRt = CreateTacticalPanel("RadarField", radarBox, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(184f, 184f), chamferSprite, borderSprite, Palette.WithAlpha(Palette.Shadow, 0.78f), Palette.WithAlpha(Palette.CharacterSecondary, 0.14f), out _, false);
+            var radarMask = radarFieldRt.gameObject.AddComponent<Mask>();
+            radarMask.showMaskGraphic = true;
             CreateImage("RadarRangeRings", radarFieldRt, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, s.RadarRings, Palette.WithAlpha(Palette.SquadBlue, 0.62f), false);
             var radarConeImg = CreateImage("RadarFovCone", radarFieldRt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(174f, 174f), s.RadarCone, Palette.WithAlpha(Palette.Accent, 0.45f), false);
 
@@ -2229,12 +2317,20 @@ namespace Editor
             }
             var playerChevronImg = CreateImage("RadarPlayerChevron", radarFieldRt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(18f, 18f), chevronSprite, Palette.CharacterSecondary, false);
 
-            var radarUavTxt = CreateStyledText("RadarUavStatusText", radarBox, "GRID 38T", 11.5f, FontStyles.Bold, 0.8f, Palette.MutedText, TextAlignmentOptions.MidlineLeft);
-            SetAnchoredRect(radarUavTxt.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(10f, 7f), new Vector2(92f, 18f));
+            var radarUavTxt = CreateStyledText("RadarUavStatusText", radarBox, "GRID 38T", 11.2f, FontStyles.Bold, 0.7f, Palette.MutedText, TextAlignmentOptions.MidlineLeft);
+            radarUavTxt.textWrappingMode = TextWrappingModes.NoWrap;
+            radarUavTxt.enableAutoSizing = true;
+            radarUavTxt.fontSizeMin = 8.5f;
+            radarUavTxt.fontSizeMax = 11.2f;
+            SetAnchoredRect(radarUavTxt.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(10f, 7f), new Vector2(88f, 18f));
             var intelHudIcon = CreateImage("IntelHudIcon", radarBox, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-10f, 9f), new Vector2(13f, 13f), s.Intel, Palette.M3HeliosCoreCyan, false);
             intelHudIcon.preserveAspect = true;
-            var intelHudCountTxt = CreateStyledText("IntelHudCountText", radarBox, "INTEL 0/" + StoryDirector.IntelCatalog.Length, 11.5f, FontStyles.Bold, 0.8f, Palette.M3HeliosCoreCyan, TextAlignmentOptions.MidlineRight);
-            SetAnchoredRect(intelHudCountTxt.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-28f, 7f), new Vector2(92f, 18f));
+            var intelHudCountTxt = CreateStyledText("IntelHudCountText", radarBox, "INTEL 0/" + StoryDirector.IntelCatalog.Length, 11.2f, FontStyles.Bold, 0.7f, Palette.M3HeliosCoreCyan, TextAlignmentOptions.MidlineRight);
+            intelHudCountTxt.textWrappingMode = TextWrappingModes.NoWrap;
+            intelHudCountTxt.enableAutoSizing = true;
+            intelHudCountTxt.fontSizeMin = 8.5f;
+            intelHudCountTxt.fontSizeMax = 11.2f;
+            SetAnchoredRect(intelHudCountTxt.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-28f, 7f), new Vector2(78f, 18f));
 
             // Top-Left Non-Blocking TAC-NET Radio Comms Box (388x92 directly beneath radar)
             var radioRt = CreateTacticalPanel("RadioCommsBox", hudGroup.transform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(20f, -270f), new Vector2(388f, 92f), chamferSprite, borderSprite, Palette.WithAlpha(Palette.PanelSurface, 0.84f), Palette.WithAlpha(Palette.CharacterSecondary, 0.18f), out _, false);
@@ -2343,20 +2439,32 @@ namespace Editor
 
             var waveText = CreateStyledText("WaveText", topHeaderBar, StoryDirector.GetActLabel(1), 12.5f, FontStyles.Bold, 0.5f, Palette.CharacterSecondary, TextAlignmentOptions.MidlineLeft);
             waveText.textWrappingMode = TextWrappingModes.NoWrap;
+            waveText.enableAutoSizing = true;
+            waveText.fontSizeMin = 9.5f;
+            waveText.fontSizeMax = 12.5f;
             SetAnchoredRect(waveText.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -6f), new Vector2(252f, 20f));
 
             var compassTxt = CreateStyledText("CompassBearingText", topHeaderBar, "[ 000° N ] · WP 000° (30M)", 12.5f, FontStyles.Bold, 0.8f, Palette.MutedText, TextAlignmentOptions.Center);
             compassTxt.textWrappingMode = TextWrappingModes.NoWrap;
+            compassTxt.enableAutoSizing = true;
+            compassTxt.fontSizeMin = 9.5f;
+            compassTxt.fontSizeMax = 12.5f;
             SetAnchoredRect(compassTxt.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(272f, -6f), new Vector2(226f, 20f));
 
             var enemiesText = CreateStyledText("EnemiesText", topHeaderBar, "8 HOSTILES", 12.5f, FontStyles.Bold, 0.8f, Palette.EnemySecondary, TextAlignmentOptions.MidlineRight);
             enemiesText.textWrappingMode = TextWrappingModes.NoWrap;
+            enemiesText.enableAutoSizing = true;
+            enemiesText.fontSizeMin = 9.5f;
+            enemiesText.fontSizeMax = 12.5f;
             SetAnchoredRect(enemiesText.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-14f, -6f), new Vector2(124f, 20f));
 
             CreateImage("HeaderDivider", topHeaderBar, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -31f), new Vector2(-24f, 1f), solidSprite, Palette.WithAlpha(Palette.CharacterSecondary, 0.12f), false);
             CreateImage("ObjAccentLeft", topHeaderBar, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(14f, 16f), new Vector2(3f, 14f), solidSprite, Palette.C4Amber, false);
             var objectiveText = CreateStyledText("ObjectiveBannerText", topHeaderBar, StoryDirector.GetSectorObjective(1), 13.5f, FontStyles.Bold, 0.8f, Palette.CharacterSecondary, TextAlignmentOptions.MidlineLeft);
             objectiveText.textWrappingMode = TextWrappingModes.NoWrap;
+            objectiveText.enableAutoSizing = true;
+            objectiveText.fontSizeMin = 10f;
+            objectiveText.fontSizeMax = 13.5f;
             objectiveText.rectTransform.anchorMin = new Vector2(0f, 0f);
             objectiveText.rectTransform.anchorMax = new Vector2(1f, 0f);
             objectiveText.rectTransform.pivot = new Vector2(0.5f, 0.5f);
@@ -2405,9 +2513,26 @@ namespace Editor
 
             var hudPauseBtn = CreateTacticalButton("HUD_PauseButton", rightCard, "| |", new Vector2(1f, 0.5f), new Vector2(-8f, 0f), new Vector2(38f, 38f), chamferSprite, borderSprite, Palette.SecondaryButtonBg, hudBtnBorder, Palette.CharacterSecondary, 15f, out _);
 
+            // Top-Right Compact CPU/GPU/RAM Performance Monitor ([F3])
+            var perfBox = CreateTacticalPanel("PerfMonitorBox", hudGroup.transform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-20f, -74f), new Vector2(256f, 64f), chamferSprite, borderSprite, hudSurface, hudBorderSubtle, out _, false);
+            var perfCg = perfBox.gameObject.AddComponent<CanvasGroup>();
+            perfCg.blocksRaycasts = false;
+            perfCg.interactable = false;
+            CreateImage("PerfAccentTop", perfBox, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -1f), new Vector2(-16f, 2f), solidSprite, Palette.WithAlpha(Palette.M3HeliosCoreCyan, 0.7f), false);
+            var perfTitleTxt = CreateStyledText("PerfTitleText", perfBox, "TELEMETRY [F3]", 10.5f, FontStyles.Bold, 0.9f, Palette.MutedText, TextAlignmentOptions.TopLeft);
+            perfTitleTxt.textWrappingMode = TextWrappingModes.NoWrap;
+            SetAnchoredRect(perfTitleTxt.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(10f, -5f), new Vector2(236f, 16f));
+            var perfStatsTxt = CreateStyledText("PerfStatsText", perfBox, "FPS -- · CPU --ms\nDC -- · SP -- · RAM --MB", 11.0f, FontStyles.Bold, 0.4f, Palette.M3HeliosCoreCyan, TextAlignmentOptions.TopLeft);
+            perfStatsTxt.enableAutoSizing = true;
+            perfStatsTxt.fontSizeMin = 8.5f;
+            perfStatsTxt.fontSizeMax = 11.2f;
+            SetAnchoredRect(perfStatsTxt.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(10f, -22f), new Vector2(236f, 38f));
+            var perfHud = systemsRoot.AddComponent<PerformanceMonitorHud>();
+            perfHud.Configure(perfCg, perfStatsTxt, initialVisible: false);
+
             // Top-Right Rolling Combat Telemetry Feed
             var killFeedTxt = CreateStyledText("KillFeedText", hudGroup.transform, string.Empty, 13.5f, FontStyles.Bold, 0.8f, Palette.CharacterSecondary, TextAlignmentOptions.TopRight);
-            SetAnchoredRect(killFeedTxt.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-20f, -76f), new Vector2(380f, 84f));
+            SetAnchoredRect(killFeedTxt.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-20f, -146f), new Vector2(380f, 84f));
 
             // Bottom-Right Compact Ordnance, Ammo & FLIR Card (388x162)
             var equipCard = CreateTacticalPanel("TacticalEquipCard", hudGroup.transform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-20f, 18f), new Vector2(388f, 162f), chamferSprite, borderSprite, hudSurface, hudBorderSubtle, out _);
@@ -2419,18 +2544,37 @@ namespace Editor
             var equipWeaponIcon = CreateImage("EquipWeaponIcon", equipWpnBay, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(70f, 32f), s.WeaponIcons[0], Palette.Accent, false);
             equipWeaponIcon.preserveAspect = true;
 
-            var ammoWpnNameTxt = CreateStyledText("AmmoWeaponNameText", equipCard, "M4A1 CARBINE", 14f, FontStyles.Bold, 1.1f, Palette.Accent, TextAlignmentOptions.MidlineLeft);
-            SetAnchoredRect(ammoWpnNameTxt.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(100f, -10f), new Vector2(168f, 22f));
+            var ammoWpnNameTxt = CreateStyledText("AmmoWeaponNameText", equipCard, "M4A1 CARBINE", 14f, FontStyles.Bold, 1.0f, Palette.Accent, TextAlignmentOptions.MidlineLeft);
+            ammoWpnNameTxt.textWrappingMode = TextWrappingModes.NoWrap;
+            ammoWpnNameTxt.enableAutoSizing = true;
+            ammoWpnNameTxt.fontSizeMin = 10.5f;
+            ammoWpnNameTxt.fontSizeMax = 14f;
+            SetAnchoredRect(ammoWpnNameTxt.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(100f, -10f), new Vector2(152f, 22f));
 
-            var nvgToggleBtn = CreateTacticalButton("NvgToggleButton", equipCard, "[N] FLIR: OFF", new Vector2(1f, 1f), new Vector2(-12f, -8f), new Vector2(102f, 24f), chamferSprite, borderSprite, Palette.SecondaryButtonBg, Palette.WithAlpha(Palette.NvgPhosphor, 0.25f), Palette.MutedText, 11.5f, out _);
+            var nvgToggleBtn = CreateTacticalButton("NvgToggleButton", equipCard, "[N] OPTIC: OFF", new Vector2(1f, 1f), new Vector2(-12f, -8f), new Vector2(116f, 24f), chamferSprite, borderSprite, Palette.SecondaryButtonBg, Palette.WithAlpha(Palette.NvgPhosphor, 0.25f), Palette.MutedText, 11.0f, out _);
             var nvgStatusTxt = nvgToggleBtn.GetComponentInChildren<TextMeshProUGUI>();
-            if (nvgStatusTxt != null) nvgStatusTxt.characterSpacing = 0.6f;
+            if (nvgStatusTxt != null)
+            {
+                nvgStatusTxt.characterSpacing = 0.5f;
+                nvgStatusTxt.textWrappingMode = TextWrappingModes.NoWrap;
+                nvgStatusTxt.enableAutoSizing = true;
+                nvgStatusTxt.fontSizeMin = 8.5f;
+                nvgStatusTxt.fontSizeMax = 11.0f;
+            }
 
-            var wpnCaliberTxt = CreateStyledText("WeaponCaliberText", equipCard, "5.56x45 NATO · AUTO", 11.2f, FontStyles.Bold, 0.7f, Palette.MutedText, TextAlignmentOptions.MidlineLeft);
-            SetAnchoredRect(wpnCaliberTxt.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(100f, -38f), new Vector2(148f, 18f));
+            var wpnCaliberTxt = CreateStyledText("WeaponCaliberText", equipCard, "5.56x45 NATO · AUTO", 10.8f, FontStyles.Bold, 0.6f, Palette.MutedText, TextAlignmentOptions.MidlineLeft);
+            wpnCaliberTxt.textWrappingMode = TextWrappingModes.NoWrap;
+            wpnCaliberTxt.enableAutoSizing = true;
+            wpnCaliberTxt.fontSizeMin = 8.5f;
+            wpnCaliberTxt.fontSizeMax = 10.8f;
+            SetAnchoredRect(wpnCaliberTxt.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(100f, -38f), new Vector2(124f, 18f));
 
-            var ammoHudTxt = CreateStyledText("AmmoHudText", equipCard, "30 / 30  [R]", 21.5f, FontStyles.Bold, 1.0f, Palette.CharacterSecondary, TextAlignmentOptions.MidlineRight);
-            SetAnchoredRect(ammoHudTxt.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-12f, -36f), new Vector2(140f, 26f));
+            var ammoHudTxt = CreateStyledText("AmmoHudText", equipCard, "30 / 30  [R]", 20.5f, FontStyles.Bold, 0.9f, Palette.CharacterSecondary, TextAlignmentOptions.MidlineRight);
+            ammoHudTxt.textWrappingMode = TextWrappingModes.NoWrap;
+            ammoHudTxt.enableAutoSizing = true;
+            ammoHudTxt.fontSizeMin = 12.5f;
+            ammoHudTxt.fontSizeMax = 20.5f;
+            SetAnchoredRect(ammoHudTxt.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-12f, -36f), new Vector2(148f, 26f));
 
             var reloadBg = CreateImage("ReloadBarBg", equipCard, new Vector2(0f, 1f), new Vector2(1f, 1f), Vector2.zero, new Vector2(0f, 7f), chamferSprite, TrimBarBg(), false);
             reloadBg.rectTransform.offsetMin = new Vector2(14f, -74f);
@@ -2474,7 +2618,7 @@ namespace Editor
             CreateImage("TraumaShieldIcon", traumaBtn.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -7f), new Vector2(20f, 20f), s.Shield, Palette.M3HeliosCoreCyan, false).preserveAspect = true;
 
             // Bottom-Center Context Action Prompt Pill ([E] C4 Breach / Sabotage / Stabilize)
-            var ctxPill = CreateTacticalPanel("ContextActionPill", hudGroup.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 84f), new Vector2(460f, 32f), chamferSprite, borderSprite, Palette.WithAlpha(Palette.PanelSurface, 0.84f), Palette.WithAlpha(Palette.C4Amber, 0.28f), out _, false);
+            var ctxPill = CreateTacticalPanel("ContextActionPill", hudGroup.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 116f), new Vector2(460f, 32f), chamferSprite, borderSprite, Palette.WithAlpha(Palette.PanelSurface, 0.84f), Palette.WithAlpha(Palette.C4Amber, 0.28f), out _, false);
             var ctxGroup = ctxPill.gameObject.AddComponent<CanvasGroup>();
             ctxGroup.alpha = 0f;
             ctxGroup.blocksRaycasts = false;
@@ -2482,6 +2626,15 @@ namespace Editor
             CreateImage("CtxAccentLeft", ctxPill, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(7f, 0f), new Vector2(4f, 18f), solidSprite, Palette.C4Amber, false);
             var ctxText = CreateStyledText("ContextPromptText", ctxPill, "[E] PLANT C4 AT " + StoryDirector.GetObjectiveNodeTitle(missionIndex, 0), 14f, FontStyles.Bold, 1.1f, Palette.C4Amber, TextAlignmentOptions.Center);
             StretchRect(ctxText.rectTransform);
+
+            // Bottom-Center Modern Warfare Tactical Bar ([V] Smoke, [H] EW Pulse, [U] FPV Drone)
+            var mwTacBar = CreateTacticalPanel("ModernWarfareTacBar", hudGroup.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 82f), new Vector2(432f, 28f), chamferSprite, borderSprite, hudSurface, hudBorderSubtle, out _);
+            var smokeBtn = CreateTacticalButton("SmokeOrdnanceBtn", mwTacBar, "[V] SMOKE x3", new Vector2(0.5f, 0.5f), new Vector2(-140f, 0f), new Vector2(134f, 22f), chamferSprite, borderSprite, Palette.SecondaryButtonBg, hudBtnBorder, Palette.CharacterSecondary, 10.5f, out _);
+            var smokeStatusTxt = smokeBtn.GetComponentInChildren<TextMeshProUGUI>();
+            var ewBtn = CreateTacticalButton("EwJammerBtn", mwTacBar, "[H] EW READY", new Vector2(0.5f, 0.5f), new Vector2(0f, 0f), new Vector2(134f, 22f), chamferSprite, borderSprite, Palette.SecondaryButtonBg, Palette.WithAlpha(Palette.M3HeliosCoreCyan, 0.28f), Palette.M3HeliosCoreCyan, 10.5f, out _);
+            var ewStatusTxt = ewBtn.GetComponentInChildren<TextMeshProUGUI>();
+            var droneBtn = CreateTacticalButton("FriendlyDroneBtn", mwTacBar, "[U] FPV READY", new Vector2(0.5f, 0.5f), new Vector2(140f, 0f), new Vector2(134f, 22f), chamferSprite, borderSprite, Palette.SecondaryButtonBg, Palette.WithAlpha(Palette.HealthGreen, 0.28f), Palette.HealthGreen, 10.5f, out _);
+            var droneStatusTxt = droneBtn.GetComponentInChildren<TextMeshProUGUI>();
 
             // Bottom-Center 10-Weapon Silhouette Loadout Bar (784x62 -> centered with crisp gun icons!)
             var weaponBar = CreateTacticalPanel("WeaponLoadoutBar", hudGroup.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 16f), new Vector2(784f, 62f), chamferSprite, borderSprite, hudSurface, hudBorderSubtle, out _);
@@ -2712,9 +2865,13 @@ namespace Editor
             }
 
             // Bottom-Left Keybind Reference Pill (single clean line)
-            var controlsPill = CreateTacticalPanel("ControlsHintPanel", titleGroup.transform, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(36f, 30f), new Vector2(768f, 40f), chamferSprite, borderSprite, Palette.WithAlpha(Palette.PanelSurface, 0.90f), Palette.WithAlpha(Palette.CharacterSecondary, 0.28f), out _, false);
-            var controlsHint = CreateStyledText("ControlsHintText", controlsPill, "WASD MOVE · LMB FIRE · [R] RELOAD · [Q] PLATE · [N] FLIR · [G] FRAG · [F] 155MM · [E] ACT · [Z/X/C] ROE", 11.8f, FontStyles.Bold, 0.6f, Palette.MutedText, TextAlignmentOptions.MidlineLeft);
-            SetAnchoredRect(controlsHint.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(16f, 0f), new Vector2(736f, 28f));
+            var controlsPill = CreateTacticalPanel("ControlsHintPanel", titleGroup.transform, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(36f, 30f), new Vector2(960f, 40f), chamferSprite, borderSprite, Palette.WithAlpha(Palette.PanelSurface, 0.90f), Palette.WithAlpha(Palette.CharacterSecondary, 0.28f), out _, false);
+            var controlsHint = CreateStyledText("ControlsHintText", controlsPill, "WASD MOVE · LMB/RMB FIRE/ADS · [R] RELOAD · [Q] PLATE/TQ · [G] FRAG · [V] SMOKE · [H] EW · [U] DRONE · [F] 155MM · [N] NVG/FLIR · [Z/X/C] ROE", 11.2f, FontStyles.Bold, 0.5f, Palette.MutedText, TextAlignmentOptions.MidlineLeft);
+            controlsHint.textWrappingMode = TextWrappingModes.NoWrap;
+            controlsHint.enableAutoSizing = true;
+            controlsHint.fontSizeMin = 9.0f;
+            controlsHint.fontSizeMax = 11.5f;
+            SetAnchoredRect(controlsHint.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(16f, 0f), new Vector2(928f, 28f));
 
             // Bottom-Right Active Loadout Strip with Real Weapon Silhouette + 3 Icon Action Buttons
             var loadoutStrip = CreateTacticalPanel("TitleLoadoutStrip", titleGroup.transform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-36f, 114f), new Vector2(804f, 64f), chamferSprite, borderSprite, Palette.WithAlpha(Palette.PanelSurface, 0.92f), Palette.WithAlpha(Palette.CreditGold, 0.55f), out _, false);
@@ -3110,6 +3267,7 @@ namespace Editor
                 waveBars, endedMemorialTxt,
                 titleRosterTxts, resetCampaignBtn,
                 choiceGroup, choiceBroadcastBtn, choiceSilentBtn);
+            ui.BindModernWarfareTacBar(smokeBtn, smokeStatusTxt, ewBtn, ewStatusTxt, droneBtn, droneStatusTxt);
 
             ui.BindTacticalV2Widgets(
                 radarConeImg.rectTransform,
