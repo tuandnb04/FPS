@@ -239,20 +239,26 @@ namespace Core
                 1 => "BLACKWATER DOCKYARDS // 21:40Z",
                 2 => "AMBER GORGE RAIL CUT // 01:15Z",
                 3 => "KESTREL SUB-LEVEL BUNKER // 04:05Z",
-                4 => "HELIOS ORBITAL CITADEL // 05:50Z",
+                4 => "BLACKCREST RADAR CITADEL // 05:50Z",
                 _ => "AEON CITADEL // SECTOR ZERO // 03:45Z"
             };
         }
 
         public static string GetMissionGridStamp(int missionIndex)
         {
-            return Mathf.Clamp(missionIndex, 1, CampaignMissionCount) switch
+            var save = SaveManager.EnsureInstance();
+            var m = Mathf.Clamp(missionIndex, 1, CampaignMissionCount);
+            var aliveOps = 1;
+            if (m == 1 || save.IsOperatorSavedByChoice(SquadCallsigns.Recon)) aliveOps++;
+            if (m <= 2 || save.IsOperatorSavedByChoice(SquadCallsigns.Breacher)) aliveOps++;
+            if (m <= 3 || save.IsOperatorSavedByChoice(SquadCallsigns.Officer)) aliveOps++;
+            return m switch
             {
-                1 => "GRID 38T LM-409 · FULL FIRETEAM [4/4 OPS]",
-                2 => "GRID 41R KG-118 · COASTLINE EVAC [3/4 OPS]",
-                3 => "GRID 44K BR-702 · BREACH TEAM [2/4 OPS]",
-                4 => "GRID 52N AL-990 · SOLE SURVIVOR [1/4 OPS]",
-                _ => "GRID 18S DC-001 · ROGUE ASSAULT [1/4 OPS]"
+                1 => $"GRID 38T LM-409 · FULL FIRETEAM [{aliveOps}/4 OPS]",
+                2 => $"GRID 41R KG-118 · COASTLINE EVAC [{aliveOps}/4 OPS]",
+                3 => $"GRID 44K BR-702 · BREACH TEAM [{aliveOps}/4 OPS]",
+                4 => $"GRID 52N AL-990 · RIDGE ASSAULT [{aliveOps}/4 OPS]",
+                _ => $"GRID 18S DC-001 · SECTOR ZERO [{aliveOps}/4 OPS]"
             };
         }
 
@@ -263,7 +269,7 @@ namespace Core
                 1 => "OPORD 01: Recon Twin Harbor Piers for missing Karst-4 NATO ordnance. Breach customs, purge EW jammers, defeat Warden-01, and defend Kozlowski's extraction jammer.",
                 2 => "OPORD 02: Intercept Armored Train #774 inside Amber Gorge. Lock rail switches, blow the locomotive hitch, neutralize Goliath-02, and hold the collapsing north bulkhead for Reyes.",
                 3 => "OPORD 03: Infiltrate subterranean Kestrel Relay. Decrypt Karst-4 ROE-9 truth inside West Vault, cripple turbines, defeat Volkov, and survive the Halon lock alongside Rourke.",
-                4 => "OPORD 04: Ascend snowbound Blackcrest Summit alone. Overload twin HELIOS shield pylons, break Col. Radek's APEX-01 exoskeleton, and extract Chen's Washington coordinates.",
+                4 => "OPORD 04: Ascend snowbound Blackcrest Ridge. Destroy twin SAM/EW radar pylons, defeat Col. Radek's BTR-90 APEX-01, and extract Chen's Washington coordinates.",
                 _ => "OPORD 05: Storm Dir. Marcus Chen's private AEON Citadel in Sector Zero. Shred archive uplinks, defeat Chen himself, decide Protocol Zero's fate, and break out to Valkyrie-6."
             };
         }
@@ -291,8 +297,8 @@ namespace Core
                 (3, 4) => "NORTH FREIGHT ESCAPE LIFT",
 
                 (4, 0) => "SOUTH BRIDGE BLAST GATE C4",
-                (4, 1) => "WEST HELIOS CAPACITOR PYLON",
-                (4, 2) => "EAST HELIOS CAPACITOR PYLON",
+                (4, 1) => "WEST SAM/EW RADAR PYLON",
+                (4, 2) => "EAST SAM/EW RADAR PYLON",
                 (4, 3) => "SUMMIT HELIPAD EXTRACTION HOLD",
                 (4, 4) => "VALKYRIE-6 HELIPAD LZ",
 
@@ -365,7 +371,7 @@ namespace Core
                     "OPTION A // PULL CPL. REYES CLEAR",
                     "Blow the jammed lockpin and drag Elena into North Gorge Tunnel before the roof drops.\n\n[OUTCOME]: Spark-3 survives into Acts III–V.",
                     "OPTION B // SEIZE KASTNER'S BIO-ASH DRIVE",
-                    "Grab Kastner's encrypted Karst-4 biometric ledger (+250 CR & Senate proof) before the tunnel seals.\n\n[OUTCOME]: +250 CR, but Reyes is buried behind the bulkhead [K.I.A.]."),
+                    "Grab Kastner's encrypted Karst-4 biometric ledger (Senate black-file proof) before the tunnel seals.\n\n[OUTCOME]: War-crime dossier secured, but Reyes is buried behind the bulkhead [K.I.A.]."),
                 3 => new NarrativeDilemma(
                     3,
                     "KESTREL HALON PURGE // THE SIGNATURE",
@@ -377,7 +383,7 @@ namespace Core
                 4 => new NarrativeDilemma(
                     4,
                     "BLACKCREST INTERCEPT // SUB-CELL 04 SIGNAL",
-                    "TWIST: Radek's spire blackbox proves Cpl. Daniel Vance DID NOT DIE in Karst-4! Marcus Chen cut Daniel's rescue beacon 32 seconds before evac so APEX-01 could lock him in AEON Sub-Cell 04 as leverage.",
+                    "Radek's spire blackbox confirms Cpl. Daniel Vance survived Karst-4. Marcus Chen cut Daniel's rescue beacon 32 seconds before evac so APEX-01 could hold him in AEON Sub-Cell 04 as leverage.",
                     "OPTION A // DIVERT VALKYRIE TO SUB-CELL 04",
                     "Route Act V insertion over AEON's subterranean detention shaft to rescue Daniel Vance alive.\n\n[OUTCOME]: Unlocks Sub-Cell 04 Rescue & True Ending path.",
                     "OPTION B // DIRECT VAULT DECAPITATION",
@@ -853,16 +859,24 @@ namespace Core
         public static void NotifyRadekPhase2()
         {
             TransmitConversation(
-                new RadioLine("COL. RADEK", "APEX-01", "Mech hull wrecked! Switching to heavy exo-armor! Nobody walks off this summit alive!", SpeakerFaction.ApexBoss, 4.8f),
-                new RadioLine("VANCE", "NOMAD-1", "Armored exo-rig loose! Watch flanking dashes and triple plasma spread!", SpeakerFaction.Vanguard, 4.5f)
+                new RadioLine("COL. RADEK", "APEX-01", "BTR-90 immobilized! Dismounting in heavy ballistic rig! Nobody walks off this ridge alive!", SpeakerFaction.ApexBoss, 4.8f),
+                new RadioLine("VANCE", "NOMAD-1", "Radek's on foot with an RPK and heavy plates! Watch flanking dashes and suppressive bursts!", SpeakerFaction.Vanguard, 4.5f)
             );
         }
 
         public static void NotifyChenPhase2()
         {
             TransmitConversation(
-                new RadioLine("DIR. CHEN", "AEGIS-ACTUAL", "Command walker breached! Rerouting AEON orbital grid to close-range purge—if I fall tonight, Sector Zero turns to ash!", SpeakerFaction.Traitor, 5.1f),
-                new RadioLine("VANCE", "NOMAD-1", "Orbital crossfire hot! Keep shifting cover and punch right through his kinetic barrier!", SpeakerFaction.Vanguard, 4.6f)
+                new RadioLine("DIR. CHEN", "AEGIS-ACTUAL", "Command APC breached! Calling TOS-1A thermobaric fire onto my own coordinates—if I fall tonight, Sector Zero burns!", SpeakerFaction.Traitor, 5.1f),
+                new RadioLine("VANCE", "NOMAD-1", "Thermobaric rockets inbound! Keep shifting cover and punch through his ballistic shield!", SpeakerFaction.Vanguard, 4.6f)
+            );
+        }
+
+        public static void NotifyDanielRescuedInField()
+        {
+            TransmitConversation(
+                new RadioLine("CPL. DANIEL VANCE", "PHANTOM-04", "Julian?! You actually came for me! Grabbed a Blackguard carbine—I'm on your six!", SpeakerFaction.Vanguard, 4.8f),
+                new RadioLine("VANCE", "NOMAD-1", "Stay tight, Danny! Valkyrie-6 is touching down on the courtyard pad—we're flying home!", SpeakerFaction.Vanguard, 4.5f)
             );
         }
 
@@ -1103,7 +1117,7 @@ namespace Core
                 (4, 1) => $"OBJ // Seize Alpine Bridge ({s1Kills}/{Mathf.Max(1, s1Target)})",
                 (4, 2) => $"OBJ // Push Citadel Causeway ({s1Kills}/{Mathf.Max(1, s1Target)})",
                 (4, 3) => $"OBJ // Breach {GetObjectiveNodeTitle(4, 0)} [E]",
-                (4, 4) => $"OBJ // Overload Capacitor Pylons ({s2Done}/{Mathf.Max(1, s2Total)})",
+                (4, 4) => $"OBJ // Overload SAM Capacitor Pylons ({s2Done}/{Mathf.Max(1, s2Total)})",
                 (4, 5) => $"OBJ // Break Summit Bastion ({s1Kills}/{Mathf.Max(1, s1Target)})",
                 (4, 6) => $"HVT // Eliminate {GetBossCallsign(6)}",
                 (4, 7) => $"DEFEND // Hold {GetObjectiveNodeTitle(4, 3)} [E]",
@@ -1166,7 +1180,43 @@ namespace Core
                 };
             }
 
-            return $"UNIT WIPED IN ACT 0{m} (STAGE {stageReached}/{FinalCampaignStage} | {kills} HOSTILES KIA) — Fireteam signal flatlined. Requisition armor plating, weapons, or trauma gear before redeploy.";
+            return $"UNIT WIPED IN ACT 0{m} (STAGE {stageReached}/{FinalCampaignStage} | {kills} HOSTILES KIA) — Fireteam signal flatlined. Reconfigure Gunsmith attachments, carrier rig, or firearm before redeploy.";
+        }
+
+        public static CutsceneBeat[] GetRuntimeIntroCutsceneBeats(int missionIndex)
+        {
+            var beats = GetIntroCutsceneBeats(missionIndex);
+            var save = SaveManager.EnsureInstance();
+            var m = Mathf.Clamp(missionIndex, 1, CampaignMissionCount);
+            if (m == 2 && save.IsOperatorSavedByChoice(SquadCallsigns.Recon) && beats.Length >= 3)
+            {
+                beats[2] = new CutsceneBeat(beats[2].Duration, beats[2].StartPos, beats[2].EndPos, beats[2].StartLook, beats[2].EndLook, beats[2].StartFov, beats[2].EndFov,
+                    "SGT. VANCE // NOMAD-1", "Marek broke radar lock and made it off the pier alive. All four barrels hot—move.", SpeakerFaction.Vanguard);
+            }
+            else if (m == 3 && save.IsOperatorSavedByChoice(SquadCallsigns.Breacher) && beats.Length >= 2)
+            {
+                beats[1] = new CutsceneBeat(beats[1].Duration, beats[1].StartPos, beats[1].EndPos, beats[1].StartLook, beats[1].EndLook, beats[1].StartFov, beats[1].EndFov,
+                    "SGT. VANCE // NOMAD-1", "Reyes pulled clear of Amber Gorge with us. Whatever ROE-9 hides in that vault, it comes out tonight.", SpeakerFaction.Vanguard);
+            }
+            else if (m == 4 && save.IsOperatorSavedByChoice(SquadCallsigns.Officer) && beats.Length >= 2)
+            {
+                beats[1] = new CutsceneBeat(beats[1].Duration, beats[1].StartPos, beats[1].EndPos, beats[1].StartLook, beats[1].EndLook, beats[1].StartFov, beats[1].EndFov,
+                    "SGT. VANCE // NOMAD-1", "Owen's still standing beside us, Chen. You're not burying Vanguard-09 on this ridge.", SpeakerFaction.Vanguard);
+            }
+            return beats;
+        }
+
+        public static CutsceneBeat[] GetRuntimeVictoryEvacBeats(int missionIndex, bool isBroadcastEnding)
+        {
+            var beats = GetVictoryEvacBeats(missionIndex, isBroadcastEnding);
+            var save = SaveManager.EnsureInstance();
+            var m = Mathf.Clamp(missionIndex, 1, CampaignMissionCount);
+            if (m == 5 && save.LastEndingChoice == CampaignEndingKind.VanguardUnbroken && beats.Length >= 2)
+            {
+                beats[1] = new CutsceneBeat(beats[1].Duration, beats[1].StartPos, beats[1].EndPos, beats[1].StartLook, beats[1].EndLook, beats[1].StartFov, beats[1].EndFov,
+                    "SGT. VANCE // NOMAD-1", "Daniel's aboard, Marek, Elena, and Owen are clear—and the whole world has Chen's ledger. Let's go home.", SpeakerFaction.Vanguard);
+            }
+            return beats;
         }
 
         public static CutsceneBeat[] GetIntroCutsceneBeats(int missionIndex)

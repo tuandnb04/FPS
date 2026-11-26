@@ -21,10 +21,17 @@ namespace Core
         public int greedRank;
 
         public int selectedWeapon;
+        public int secondaryWeapon = 3;
         public int selectedSkin;
+        public int muzzleMod;
+        public int opticMod;
+        public int underbarrelMod;
+        public int magazineMod;
+        public int ammoMod;
+        public int rigKit;
 
-        public List<int> unlockedWeapons = new() { 0 };
-        public List<int> unlockedSkins = new() { 0 };
+        public List<int> unlockedWeapons = new() { 0, 1, 2, 3, 4, 5, 6 };
+        public List<int> unlockedSkins = new() { 0, 1, 2 };
         public List<string> discoveredIntelIds = new();
         public List<string> kiaOperators = new();
         public int lastEndingChoice;
@@ -46,7 +53,7 @@ namespace Core
         private static SaveManager Instance { get; set; }
 
         public const int MaxUpgradeRank = 5;
-        public const int WeaponCount = 10;
+        public const int WeaponCount = 7;
         private const string SaveFileName = "vanguard_save.dat";
         private const string EncryptionKey = "VANGUARD_NEON_STORE_2026_KEY!";
 
@@ -362,25 +369,14 @@ namespace Core
 
         public bool IsWeaponUnlocked(int id)
         {
-            if (ShootingRangeController.IsShootingRangeActive)
-            {
-                return id is >= 0 and < WeaponCount;
-            }
-            return Data.unlockedWeapons.Contains(id);
+            return id is >= 0 and < WeaponCount;
         }
 
         public bool TryUnlockOrEquipWeapon(int id, int cost)
         {
             if (id is < 0 or >= WeaponCount) return false;
-            if (IsWeaponUnlocked(id))
-            {
-                Data.selectedWeapon = id;
-                Save();
-                return true;
-            }
-            if (Data.credits < cost) return false;
-            Data.credits -= cost;
-            Data.unlockedWeapons.Add(id);
+            Data.unlockedWeapons ??= new List<int>();
+            if (!Data.unlockedWeapons.Contains(id)) Data.unlockedWeapons.Add(id);
             Data.selectedWeapon = id;
             Save();
             return true;
@@ -388,24 +384,65 @@ namespace Core
 
         public bool IsSkinUnlocked(int id)
         {
-            return Data.unlockedSkins.Contains(id);
+            return id is >= 0 and <= 2;
         }
 
         public bool TryUnlockOrEquipSkin(int id, int cost)
         {
             if (id is < 0 or > 2) return false;
-            if (IsSkinUnlocked(id))
-            {
-                Data.selectedSkin = id;
-                Save();
-                return true;
-            }
-            if (Data.credits < cost) return false;
-            Data.credits -= cost;
-            Data.unlockedSkins.Add(id);
+            Data.unlockedSkins ??= new List<int>();
+            if (!Data.unlockedSkins.Contains(id)) Data.unlockedSkins.Add(id);
             Data.selectedSkin = id;
             Save();
             return true;
+        }
+
+        public int GetLoadoutSlot(int slotIndex)
+        {
+            var d = Data;
+            return slotIndex switch
+            {
+                0 => Mathf.Clamp(d.muzzleMod, 0, 2),
+                1 => Mathf.Clamp(d.opticMod, 0, 2),
+                2 => Mathf.Clamp(d.underbarrelMod, 0, 2),
+                3 => Mathf.Clamp(d.magazineMod, 0, 2),
+                4 => Mathf.Clamp(d.ammoMod, 0, 2),
+                5 => Mathf.Clamp(d.rigKit, 0, 2),
+                _ => 0
+            };
+        }
+
+        public void SetLoadoutSlot(int slotIndex, int value)
+        {
+            var clamped = Mathf.Clamp(value, 0, 2);
+            switch (slotIndex)
+            {
+                case 0: Data.muzzleMod = clamped; break;
+                case 1: Data.opticMod = clamped; break;
+                case 2: Data.underbarrelMod = clamped; break;
+                case 3: Data.magazineMod = clamped; break;
+                case 4: Data.ammoMod = clamped; break;
+                case 5: Data.rigKit = clamped; break;
+                default: return;
+            }
+            Save();
+        }
+
+        public bool TrySetSecondaryWeapon(int id)
+        {
+            if (id is < 0 or >= WeaponCount) return false;
+            Data.unlockedWeapons ??= new List<int>();
+            if (!Data.unlockedWeapons.Contains(id)) Data.unlockedWeapons.Add(id);
+            Data.secondaryWeapon = id;
+            Save();
+            return true;
+        }
+
+        public int CycleLoadoutSlot(int slotIndex)
+        {
+            var next = (GetLoadoutSlot(slotIndex) + 1) % 3;
+            SetLoadoutSlot(slotIndex, next);
+            return next;
         }
 
         public void RecordRunResult(int runScore, int runKills, int waveReached)
@@ -430,9 +467,16 @@ namespace Core
                 thrusterRank = 0,
                 greedRank = 0,
                 selectedWeapon = 0,
+                secondaryWeapon = 3,
                 selectedSkin = 0,
-                unlockedWeapons = new List<int> { 0 },
-                unlockedSkins = new List<int> { 0 },
+                muzzleMod = 0,
+                opticMod = 0,
+                underbarrelMod = 0,
+                magazineMod = 0,
+                ammoMod = 0,
+                rigKit = 0,
+                unlockedWeapons = new List<int> { 0, 1, 2, 3, 4, 5, 6 },
+                unlockedSkins = new List<int> { 0, 1, 2 },
                 discoveredIntelIds = new List<string>(),
                 kiaOperators = new List<string>()
             };
@@ -442,12 +486,27 @@ namespace Core
         {
             d.highestMissionCompleted = Mathf.Clamp(d.highestMissionCompleted, 0, StoryDirector.CampaignMissionCount);
             d.unlockedWeapons ??= new List<int>();
-            if (!d.unlockedWeapons.Contains(0)) d.unlockedWeapons.Add(0);
+            d.unlockedWeapons.RemoveAll(id => id < 0 || id >= WeaponCount);
+            for (var i = 0; i < WeaponCount; i++)
+            {
+                if (!d.unlockedWeapons.Contains(i)) d.unlockedWeapons.Add(i);
+            }
             d.unlockedSkins ??= new List<int>();
-            if (!d.unlockedSkins.Contains(0)) d.unlockedSkins.Add(0);
+            for (var i = 0; i <= 2; i++)
+            {
+                if (!d.unlockedSkins.Contains(i)) d.unlockedSkins.Add(i);
+            }
             d.discoveredIntelIds ??= new List<string>();
             d.kiaOperators ??= new List<string>();
+            d.muzzleMod = Mathf.Clamp(d.muzzleMod, 0, 2);
+            d.opticMod = Mathf.Clamp(d.opticMod, 0, 2);
+            d.underbarrelMod = Mathf.Clamp(d.underbarrelMod, 0, 2);
+            d.magazineMod = Mathf.Clamp(d.magazineMod, 0, 2);
+            d.ammoMod = Mathf.Clamp(d.ammoMod, 0, 2);
+            d.rigKit = Mathf.Clamp(d.rigKit, 0, 2);
             if (!d.unlockedWeapons.Contains(d.selectedWeapon)) d.selectedWeapon = 0;
+            d.secondaryWeapon = Mathf.Clamp(d.secondaryWeapon, 0, WeaponCount - 1);
+            if (d.secondaryWeapon == d.selectedWeapon) d.secondaryWeapon = d.selectedWeapon == 3 ? 0 : 3;
             if (!d.unlockedSkins.Contains(d.selectedSkin)) d.selectedSkin = 0;
         }
 
@@ -521,6 +580,15 @@ namespace Core
                     foreach (var op in d.kiaOperators)
                         sb.Append(op).Append(',');
                 }
+            }
+            if (d.muzzleMod != 0 || d.underbarrelMod != 0 || d.magazineMod != 0 || d.rigKit != 0)
+            {
+                sb.Append("|G:").Append(d.muzzleMod).Append(',').Append(d.underbarrelMod).Append(',')
+                  .Append(d.magazineMod).Append(',').Append(d.rigKit);
+            }
+            if (d.opticMod != 0 || d.ammoMod != 0 || d.secondaryWeapon != 3)
+            {
+                sb.Append("|G2:").Append(d.opticMod).Append(',').Append(d.ammoMod).Append(',').Append(d.secondaryWeapon);
             }
 
             var hash = 2166136261u;

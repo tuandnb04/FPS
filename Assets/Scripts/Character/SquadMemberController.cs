@@ -872,9 +872,9 @@ namespace Character
         {
             return Role switch
             {
-                SquadRole.MarksmanBishop => Combat.WeaponType.PlasmaRailgun,
-                SquadRole.BreacherTorres => Combat.WeaponType.An94Abakan,
-                _ => Combat.WeaponType.PulseRifle
+                SquadRole.MarksmanBishop => Combat.WeaponType.Mk14Ebr,
+                SquadRole.BreacherTorres => Combat.WeaponType.KrissVector,
+                _ => Combat.WeaponType.M4A1
             };
         }
 

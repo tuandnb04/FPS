@@ -24,7 +24,7 @@ namespace Enemies
     {
         public static EnemySpawner Instance { get; private set; }
 
-        private static readonly int Color1 = Shader.PropertyToID("_BaseColor");
+        private static readonly int Color1 = Shader.PropertyToID("_Color");
 
         private readonly struct WalkableZoneRect
         {
@@ -144,6 +144,7 @@ namespace Enemies
         public CampaignObjectiveNode IntelNodeA { get; private set; }
         public CampaignObjectiveNode IntelNodeB { get; private set; }
         public CampaignObjectiveNode IntelNodeC { get; private set; }
+        public ModernWarfare.RescuedOperatorNpc RescuedDanielNpc { get; private set; }
 
         public int SabotageCompletedCount { get; private set; }
 
@@ -925,6 +926,15 @@ namespace Enemies
                     ResetMainNodes();
                     UnlockUncollectedIntel();
                     SpawnStage1Perimeter(m);
+                    var doctrineBanner = m switch
+                    {
+                        1 => "ACT I // NIGHT STEALTH RAID & EW SABOTAGE",
+                        2 => "ACT II // MECHANIZED TRENCH & ARMOR ASSAULT",
+                        3 => "ACT III // SUBTERRANEAN CQB & MINEFIELD",
+                        4 => "ACT IV // ALPINE SNIPER & DRONE RIDGE",
+                        _ => "ACT V // COMBINED-ARMS SIEGE & RESCUE"
+                    };
+                    UIManager.Instance?.ShowMilestoneBanner(doctrineBanner);
                     break;
 
                 case 2:
@@ -1022,7 +1032,7 @@ namespace Enemies
                         new Vector3(-11.5f, 0f, -26f), new Vector3(11.5f, 0f, -26f),
                         new Vector3(-3.0f, 0f, -21f), new Vector3(3.0f, 0f, -21f),
                         new Vector3(0f, 0f, -18.5f)
-                    }, heavyIndices: new[] { 4 }, alertedCount: 5, sniperIndices: new[] { 3 }, shielderIndices: new[] { 5 });
+                    }, heavyIndices: new[] { 4 }, alertedCount: 2, sniperIndices: new[] { 3 }, shielderIndices: new[] { 5 });
                     QueueReinforcements(1, 5.5f, 5.0f, 3, new[]
                     {
                         new Vector3(-14f, 0f, -20f), new Vector3(14f, 0f, -20f), new Vector3(0f, 0f, -18f)
@@ -1518,14 +1528,14 @@ namespace Enemies
                     SpawnHazardTelegraph(ClampPositionToUnlockedSectors(anchor + new Vector3(UnityEngine.Random.Range(-2.0f, 2.0f), 0f, UnityEngine.Random.Range(-2.0f, 2.0f))), 2.55f, 16f);
                     break;
                 case 4:
-                    ActiveEnvironmentalHazardName = "HELIOS PYLON EMP DISCHARGE";
-                    UIManager.Instance?.TriggerThreatWarning("!! HELIOS PYLON SURGE: EMP SHOCKWAVE RING !!", 1.95f);
+                    ActiveEnvironmentalHazardName = "BLACKCREST 120MM MORTAR BARRAGE";
+                    UIManager.Instance?.TriggerThreatWarning("!! RWR ALERT: 120MM MORTAR SALVO INBOUND !!", 1.95f);
                     SpawnHazardTelegraph(ClampPositionToUnlockedSectors(anchor), 2.45f, 19f);
                     SpawnHazardTelegraph(ClampPositionToUnlockedSectors(anchor + new Vector3(UnityEngine.Random.Range(-4.5f, 4.5f), 0f, UnityEngine.Random.Range(-4.5f, 4.5f))), 2.10f, 16f);
                     break;
                 default:
-                    ActiveEnvironmentalHazardName = "AEON ORBITAL LANCE STRIKE";
-                    UIManager.Instance?.TriggerThreatWarning("!! AEON OVERWATCH: ORBITAL KINETIC LANCE LOCKED !!", 1.95f);
+                    ActiveEnvironmentalHazardName = "TOS-1A THERMOBARIC ROCKET SALVO";
+                    UIManager.Instance?.TriggerThreatWarning("!! RWR ALERT: TOS-1A THERMOBARIC SALVO LOCKED !!", 1.95f);
                     SpawnHazardTelegraph(ClampPositionToUnlockedSectors(anchor), 2.50f, 20f);
                     SpawnHazardTelegraph(ClampPositionToUnlockedSectors(anchor + new Vector3(UnityEngine.Random.Range(-5.0f, 5.0f), 0f, UnityEngine.Random.Range(-4.5f, 4.5f))), 2.25f, 18f);
                     break;
@@ -1624,7 +1634,7 @@ namespace Enemies
             var banner = actIndex switch
             {
                 1 => choseOptionA ? "HOLDING QUAY FOR WRAITH-2 // FIGHT TO THE BOAT!" : "QUAY ABANDONED // BOARD GUNBOAT NOW!",
-                2 => choseOptionA ? "REYES PULLED CLEAR // BREACH NORTH TUNNEL!" : "BIO-ASH DRIVE SECURED (+250 CR) // ESCAPE NORTH!",
+                2 => choseOptionA ? "REYES PULLED CLEAR // BREACH NORTH TUNNEL!" : "BIO-ASH DRIVE SECURED // ESCAPE NORTH!",
                 3 => choseOptionA ? "ROURKE SAVED // BOARD FREIGHT LIFT TOGETHER!" : "BULKHEAD SEALED // ASCEND TO BLACKCREST!",
                 _ => choseOptionA ? "SUB-CELL 04 VECTOR LOCKED // BOARD VALKYRIE-6!" : "DIRECT VAULT DROP // BOARD VALKYRIE-6!"
             };
@@ -1645,6 +1655,15 @@ namespace Enemies
                     : "SPIRE DARK // SURVIVE EXTRACTION TO VALKYRIE-6!");
             UIManager.Instance?.ShowMilestoneBanner(banner);
             BeginCampaignStage(8);
+
+            var save = SaveManager.EnsureInstance();
+            if (choice == CampaignEndingKind.VanguardUnbroken || save.GetActChoice(4) == 1 || save.IsDanielAliveRevealed)
+            {
+                var danielPos = ClampPositionToUnlockedSectors(new Vector3(-8f, 0f, 31f));
+                RescuedDanielNpc = ModernWarfare.RescuedOperatorNpc.SpawnAt(danielPos);
+                StoryDirector.NotifyDanielRescuedInField();
+                FeelManager.Instance?.SpawnFloatingText(danielPos + Vector3.up * 1.5f, "CPL. DANIEL VANCE [PHANTOM-04] JOINED SQUAD!", Palette.HealthGreen);
+            }
         }
 
         private void TriggerGateBreachTransition(int nextStage, string bannerText)
@@ -1738,10 +1757,11 @@ namespace Enemies
                 d.y = 0f;
                 if (d.sqrMagnitude <= 110f)
                 {
-                    UIManager.Instance?.TriggerThreatWarning("!! RWR ALERT: INCOMING ARTILLERY / ORBITAL IMPACT !!", 1.85f);
+                    UIManager.Instance?.TriggerThreatWarning("!! RWR ALERT: INCOMING ARTILLERY / ROCKET BARRAGE !!", 1.85f);
                 }
             }
-            StartCoroutine(HazardTelegraphRoutine(new Vector3(worldPos.x, 0.04f, worldPos.z), radius, dmg));
+            var groundY = VFXManager.SampleGroundSurfaceY(worldPos, radius * 0.7f);
+            StartCoroutine(HazardTelegraphRoutine(new Vector3(worldPos.x, groundY, worldPos.z), radius, dmg));
         }
 
         private GameObject GetOrCreateHazardQuad()
@@ -1769,7 +1789,8 @@ namespace Enemies
         private IEnumerator HazardTelegraphRoutine(Vector3 center, float radius, float dmg)
         {
             var ringGo = GetOrCreateHazardQuad();
-            ringGo.transform.position = new Vector3(center.x, 0.03f, center.z);
+            var groundY = VFXManager.SampleGroundSurfaceY(center, radius * 0.7f, center.y);
+            ringGo.transform.position = new Vector3(center.x, groundY + 0.062f, center.z);
             ringGo.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
             ringGo.transform.localScale = new Vector3(radius * 2f, radius * 2f, 1f);
 
@@ -1836,6 +1857,19 @@ namespace Enemies
             _hazardQuadPool.Push(ringGo);
         }
 
+        public void NotifyPlayerGunshotNoise(Vector3 origin, float radius)
+        {
+            if (radius <= 0.1f) return;
+            for (var i = 0; i < _activeEnemies.Count; i++)
+            {
+                var e = _activeEnemies[i];
+                if (e != null && !e.IsDead)
+                {
+                    e.NotifyGunshotHeard(origin, radius);
+                }
+            }
+        }
+
         private void HandleEnemyFinished(EnemyController enemy, bool killedByFireteam)
         {
             _activeEnemies.Remove(enemy);
@@ -1849,25 +1883,17 @@ namespace Enemies
                     var center = enemy.transform.position;
                     SpawnPickupAt(PickupKind.Medkit, center);
                     SpawnPickupAt(PickupKind.MunitionCache, center + Vector3.right * 1.1f);
-                    for (var i = 0; i < 4; i++)
-                    {
-                        var offset = Quaternion.Euler(0f, i * 90f, 0f) * Vector3.forward * 1.4f;
-                        SpawnPickupAt(PickupKind.CreditCoin, center + offset, 45);
-                    }
                 }
                 else
                 {
                     var roll = UnityEngine.Random.value;
                     switch (roll)
                     {
-                        case < 0.16f:
+                        case < 0.18f:
                             SpawnPickupAt(PickupKind.MunitionCache, enemy.transform.position);
                             break;
                         case < 0.34f:
                             SpawnPickupAt(PickupKind.Medkit, enemy.transform.position);
-                            break;
-                        case < 0.64f:
-                            SpawnPickupAt(PickupKind.CreditCoin, enemy.transform.position, (enemy.Archetype == EnemyArchetype.Heavy || enemy.Archetype == EnemyArchetype.Shielder) ? 35 : 20);
                             break;
                     }
                 }
@@ -1939,6 +1965,11 @@ namespace Enemies
             }
             _activePickups.Clear();
 
+            if (RescuedDanielNpc != null)
+            {
+                Destroy(RescuedDanielNpc.gameObject);
+                RescuedDanielNpc = null;
+            }
             UIManager.Instance?.HideBossHp();
             UIManager.Instance?.UpdateContextPrompt(string.Empty);
         }

@@ -185,5 +185,171 @@ namespace FPS.Tests.PlayMode
             mw.TriggerCounterBatteryStrike(player.transform.position + Vector3.forward * 10f);
             yield return null;
         }
+
+        [UnityTest]
+        public IEnumerator GunsmithLoadout_AllWeaponsUnlocked_And_ArmoryHasNoEndedBleedThrough()
+        {
+            yield return SceneManager.LoadSceneAsync("Mission01_BorderOutpost", LoadSceneMode.Single);
+            yield return null;
+            yield return null;
+
+            var save = SaveManager.EnsureInstance();
+            var prevWpn = save.Data.selectedWeapon;
+            var prevSkin = save.Data.selectedSkin;
+            var prevMuz = save.Data.muzzleMod;
+            var prevUnd = save.Data.underbarrelMod;
+            var prevMag = save.Data.magazineMod;
+            var prevRig = save.Data.rigKit;
+            var prevArmorRank = save.Data.armorRank;
+            var prevFireRank = save.Data.firepowerRank;
+
+            try
+            {
+                // 1. All 10 JSOC firearms & 3 camos unlocked with 0 credits required
+                for (var i = 0; i < SaveManager.WeaponCount; i++)
+                {
+                    Assert.IsTrue(save.IsWeaponUnlocked(i), $"Weapon {i} should be unlocked by default.");
+                }
+                for (var s = 0; s <= 2; s++)
+                {
+                    Assert.IsTrue(save.IsSkinUnlocked(s), $"Skin {s} should be unlocked by default.");
+                }
+
+                // 2. Gunsmith Extended Mag & Heavy Ballistic Rig trade-offs
+                save.Data.selectedWeapon = 0;
+                save.Data.armorRank = 0;
+                save.Data.firepowerRank = 0;
+                save.SetLoadoutSlot(0, 0);
+                save.SetLoadoutSlot(1, 0);
+                save.SetLoadoutSlot(2, 0);
+                save.SetLoadoutSlot(3, 0);
+                save.SetLoadoutSlot(4, 0);
+                save.SetLoadoutSlot(5, 0);
+
+                var player = PlayerController.Instance;
+                Assert.IsNotNull(player);
+                player.ApplySaveLoadout();
+                Assert.AreEqual(30, player.Weapon.CurrentMagCapacity);
+                Assert.AreEqual(50f, player.MaxArmor, 0.1f);
+                Assert.AreEqual(100f, player.MaxHp, 0.1f);
+
+                save.SetLoadoutSlot(3, 1); // Extended Mag Well (+30% -> 39)
+                save.SetLoadoutSlot(5, 2); // Heavy Ballistic Rig (80 Armor, +15 HP)
+                player.ApplySaveLoadout();
+                Assert.AreEqual(39, player.Weapon.CurrentMagCapacity);
+                Assert.AreEqual(80f, player.MaxArmor, 0.1f);
+                Assert.AreEqual(115f, player.MaxHp, 0.1f);
+
+                // 3. Open Armory and verify zero EndedPanel / TitlePanel bleed-through
+                var ui = UIManager.Instance;
+                Assert.IsNotNull(ui);
+                GameManager.Instance.OpenArmory();
+                yield return new WaitForSecondsRealtime(0.35f);
+                Assert.Greater(ui.ArmoryAlpha, 0.95f, "ArmoryPanel should be fully visible.");
+                Assert.AreEqual(0f, ui.EndedAlpha, 0.001f, "EndedPanel must not bleed through behind ArmoryPanel.");
+                Assert.AreEqual(0f, ui.TitleAlpha, 0.001f, "TitlePanel must not bleed through behind ArmoryPanel.");
+            }
+            finally
+            {
+                save.Data.selectedWeapon = prevWpn;
+                save.Data.selectedSkin = prevSkin;
+                save.Data.muzzleMod = prevMuz;
+                save.Data.underbarrelMod = prevUnd;
+                save.Data.magazineMod = prevMag;
+                save.Data.rigKit = prevRig;
+                save.Data.armorRank = prevArmorRank;
+                save.Data.firepowerRank = prevFireRank;
+                save.Save();
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Gunsmith3DAttachments_SuppressorStealth_ApShieldPenetration_And_TabQuickSwap_Work()
+        {
+            yield return SceneManager.LoadSceneAsync("Mission01_BorderOutpost", LoadSceneMode.Single);
+            yield return null;
+            yield return null;
+
+            var save = SaveManager.EnsureInstance();
+            var prevWpn = save.Data.selectedWeapon;
+            var prevSec = save.Data.secondaryWeapon;
+            var prevMuz = save.Data.muzzleMod;
+            var prevOpt = save.Data.opticMod;
+            var prevUnd = save.Data.underbarrelMod;
+            var prevMag = save.Data.magazineMod;
+            var prevAmm = save.Data.ammoMod;
+
+            try
+            {
+                save.Data.selectedWeapon = 0;
+                save.Data.secondaryWeapon = 3;
+                save.SetLoadoutSlot(0, 1); // Suppressor
+                save.SetLoadoutSlot(1, 1); // ACOG 4x
+                save.SetLoadoutSlot(2, 1); // Angled Grip
+                save.SetLoadoutSlot(3, 0);
+                save.SetLoadoutSlot(4, 1); // AP Armor-Piercing
+
+                GameManager.Instance.StartMission();
+                yield return new WaitForSeconds(0.15f);
+
+                var player = PlayerController.Instance;
+                Assert.IsNotNull(player);
+                Assert.IsTrue(player.Weapon.IsCurrentWeaponSuppressed);
+                Assert.IsTrue(player.Weapon.IsUsingArmorPiercingAmmo);
+
+                // Verify 3D attachment GameObjects exist on active weapon
+                Assert.IsNotNull(GameObject.Find("Gunsmith_SuppressorTube"));
+                Assert.IsNotNull(GameObject.Find("Gunsmith_AcogScope"));
+                Assert.IsNotNull(GameObject.Find("Gunsmith_AngledGrip"));
+
+                // Verify AP ammo pierces Riot Shield (> 15f frontal damage)
+                Enemies.EnemyController shielder = null;
+                foreach (var e in Enemies.EnemySpawner.Instance.ActiveEnemies)
+                {
+                    if (e != null && e.Archetype == Enemies.EnemyArchetype.Shielder) { shielder = e; break; }
+                }
+                Assert.IsNotNull(shielder);
+                var hpBefore = shielder.CurrentHp;
+                shielder.ApplyDamage(50f, shielder.transform.position + shielder.transform.forward, -shielder.transform.forward, false, false, isArmorPiercing: true);
+                Assert.Greater(hpBefore - shielder.CurrentHp, 20f, "AP ammo should penetrate Riot Shield.");
+
+                // Verify [TAB] Primary <-> Secondary Quick-Swap
+                Assert.AreEqual(WeaponType.M4A1, player.Weapon.CurrentWeapon);
+                Assert.IsTrue(player.TryQuickSwapPrimarySecondary());
+                Assert.AreEqual(WeaponType.CarlGustaf, player.Weapon.CurrentWeapon);
+                Assert.IsTrue(player.TryQuickSwapPrimarySecondary());
+                Assert.AreEqual(WeaponType.M4A1, player.Weapon.CurrentWeapon);
+            }
+            finally
+            {
+                save.Data.selectedWeapon = prevWpn;
+                save.Data.secondaryWeapon = prevSec;
+                save.Data.muzzleMod = prevMuz;
+                save.Data.opticMod = prevOpt;
+                save.Data.underbarrelMod = prevUnd;
+                save.Data.magazineMod = prevMag;
+                save.Data.ammoMod = prevAmm;
+                save.Save();
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator DistinctMissionDoctrines_Act2MechanizedTrenches_Vs_Act3SubterraneanCqb_DifferCleanly()
+        {
+            yield return SceneManager.LoadSceneAsync("Mission01_BorderOutpost", LoadSceneMode.Single);
+            yield return null;
+            yield return null;
+
+            var mw = ModernWarfareDirector.EnsureInstance();
+            mw.InitializeForMission(2);
+            yield return null;
+            Assert.AreEqual(2, ModernWarfareDirector.ActiveVehicles.Count, "Act II should deploy 2 BTR-82A IFVs.");
+            Assert.AreEqual(3, ModernWarfareDirector.ActiveTrenches.Count, "Act II should deploy 3 frontline trenches.");
+
+            mw.InitializeForMission(3);
+            yield return null;
+            Assert.AreEqual(0, ModernWarfareDirector.ActiveVehicles.Count, "Act III subterranean bunker should have 0 BTRs.");
+            Assert.GreaterOrEqual(ModernWarfareDirector.ActiveMines.Count, 7, "Act III CQB bunker should deploy dense minefield.");
+        }
     }
 }

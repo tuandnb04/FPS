@@ -47,7 +47,9 @@ namespace Audio
         private AudioClip _dmrCrackClip;
         private AudioClip _lmgClip;
         private AudioClip _launcherThumpClip;
+        private AudioClip _suppressedClip;
         private AudioClip _footstepClip;
+        public AudioClip SuppressedClip => _suppressedClip;
 
         private float _currentDuckGain = 1f;
         private float _lastEnemyShootTime = -10f;
@@ -270,6 +272,7 @@ namespace Audio
             if (_dmrCrackClip == null) _dmrCrackClip = TrackGenerated(BuildStyledGunshotClip("SFX_DMR_MK14", 0.19f, 0.45f, 460f, 82f, 9.5f, 46f, 0.85f, 7505));
             if (_lmgClip == null) _lmgClip = TrackGenerated(BuildStyledGunshotClip("SFX_LMG_M249", 0.135f, 0.40f, 275f, 62f, 9.2f, 28f, 0.50f, 7606));
             if (_launcherThumpClip == null) _launcherThumpClip = TrackGenerated(BuildLauncherThumpClip("SFX_Launcher_M32", 0.28f, 0.46f));
+            if (_suppressedClip == null) _suppressedClip = TrackGenerated(BuildSuppressedShotClip("SFX_Suppressed_Shot", 0.085f, 0.30f));
             if (_footstepClip == null) _footstepClip = TrackGenerated(BuildFootstepClip("SFX_Footstep", 0.085f, 0.24f));
             if (HitClip == null) HitClip = TrackGenerated(BuildSweepClip("SFX_Hit", 0.085f, 195f, 52f, 0.38f, false));
             if (ExplodeClip == null) ExplodeClip = TrackGenerated(BuildExplodeClip("SFX_Explode", 0.28f, 0.48f));
@@ -368,29 +371,45 @@ namespace Audio
         {
             return weapon switch
             {
-                WeaponType.ScatterShotgun => _shotgunClip ?? ShootClip,
-                WeaponType.PlasmaRailgun => _dmrCrackClip ?? ShootClip,
-                WeaponType.HellfireLauncher => _launcherThumpClip ?? ShootClip,
-                WeaponType.An94Abakan => _burstCarbineClip ?? ShootClip,
-                WeaponType.VectorSmg => _smgClip ?? ShootClip,
+                WeaponType.M870 => _shotgunClip ?? ShootClip,
+                WeaponType.Mk14Ebr => _dmrCrackClip ?? ShootClip,
+                WeaponType.CarlGustaf => _launcherThumpClip ?? ShootClip,
+                WeaponType.KrissVector => _smgClip ?? ShootClip,
                 WeaponType.M249Saw => _lmgClip ?? ShootClip,
-                WeaponType.M32Launcher => _launcherThumpClip ?? ShootClip,
-                WeaponType.M16A4Burst => _burstCarbineClip ?? _rifleClip ?? ShootClip,
-                WeaponType.Xm25Airburst => _launcherThumpClip ?? ShootClip,
+                WeaponType.M32Mgl => _launcherThumpClip ?? ShootClip,
                 _ => _rifleClip ?? ShootClip
             };
         }
 
-        public void PlayWeaponFire(WeaponType weapon, float pitchMultiplier = 1f, float volumeScale = 0.58f)
+        public void PlayWeaponFire(WeaponType weapon, float pitchMultiplier = 1f, float volumeScale = 0.58f, bool suppressed = false)
         {
             var src = _gunSfxSource != null ? _gunSfxSource : _sfxSource;
-            var clip = GetWeaponClip(weapon);
+            var clip = suppressed && _suppressedClip != null ? _suppressedClip : GetWeaponClip(weapon);
             if (src == null || clip == null || sfxVolume <= 0.001f)
             {
                 return;
             }
             src.pitch = Mathf.Clamp(pitchMultiplier * UnityEngine.Random.Range(0.97f, 1.03f), 0.45f, 1.85f);
-            src.PlayOneShot(clip, volumeScale);
+            src.PlayOneShot(clip, suppressed ? volumeScale * 0.65f : volumeScale);
+        }
+
+        private static AudioClip BuildSuppressedShotClip(string clipName, float duration, float peakGain)
+        {
+            var count = Mathf.Max(64, Mathf.RoundToInt(SampleRate * duration));
+            var data = new float[count];
+            var rng = new System.Random(8899);
+            for (var i = 0; i < count; i++)
+            {
+                var t = (float)i / SampleRate;
+                var env = Mathf.Exp(-t * 42f);
+                var puff = Mathf.Sin(2f * Mathf.PI * 180f * t * Mathf.Exp(-t * 14f)) * 0.45f;
+                var boltClick = (t < 0.014f ? Mathf.Sin(2f * Mathf.PI * 2200f * t) * 0.28f : 0f);
+                var hiss = ((float)rng.NextDouble() * 2f - 1f) * 0.35f;
+                data[i] = Mathf.Clamp((puff + boltClick + hiss) * env * peakGain, -0.95f, 0.95f);
+            }
+            var clip = AudioClip.Create(clipName, count, 1, SampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
         }
 
         public void PlayFootstep()

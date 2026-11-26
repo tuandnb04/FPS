@@ -29,7 +29,7 @@ MonoBehaviour:
   barShortLabel: M870
   shortTag: 12G PUMP
   caliberModeDescription: "5.56x45 NATO \xB7 800 RPM"
-  unlockCostCredits: 150
+  unlockCostCredits: 0
   burstFollowupCount: 0
   burstFollowupInterval: 0.044
   pierceCount: 0

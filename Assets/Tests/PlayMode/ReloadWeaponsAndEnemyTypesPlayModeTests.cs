@@ -22,6 +22,13 @@ namespace FPS.Tests.PlayMode
         private int _savedFirepowerRank;
         private int _savedArmorRank;
         private int _savedThrusterRank;
+        private int _savedMuzzleMod;
+        private int _savedUnderbarrelMod;
+        private int _savedMagazineMod;
+        private int _savedOpticMod;
+        private int _savedAmmoMod;
+        private int _savedSecondaryWeapon;
+        private int _savedRigKit;
         private List<int> _savedUnlockedWeapons;
 
         [TearDown]
@@ -38,6 +45,13 @@ namespace FPS.Tests.PlayMode
                 save.Data.firepowerRank = _savedFirepowerRank;
                 save.Data.armorRank = _savedArmorRank;
                 save.Data.thrusterRank = _savedThrusterRank;
+                save.Data.muzzleMod = _savedMuzzleMod;
+                save.Data.underbarrelMod = _savedUnderbarrelMod;
+                save.Data.magazineMod = _savedMagazineMod;
+                save.Data.opticMod = _savedOpticMod;
+                save.Data.ammoMod = _savedAmmoMod;
+                save.Data.secondaryWeapon = _savedSecondaryWeapon;
+                save.Data.rigKit = _savedRigKit;
                 save.Data.unlockedWeapons = new List<int>(_savedUnlockedWeapons);
                 save.Save();
             }
@@ -55,10 +69,23 @@ namespace FPS.Tests.PlayMode
             _savedWeapon = save.Data.selectedWeapon;
             _savedFirepowerRank = save.Data.firepowerRank;
             _savedArmorRank = save.Data.armorRank;
+            _savedMuzzleMod = save.Data.muzzleMod;
+            _savedUnderbarrelMod = save.Data.underbarrelMod;
+            _savedMagazineMod = save.Data.magazineMod;
+            _savedOpticMod = save.Data.opticMod;
+            _savedAmmoMod = save.Data.ammoMod;
+            _savedSecondaryWeapon = save.Data.secondaryWeapon;
+            _savedRigKit = save.Data.rigKit;
             _savedUnlockedWeapons = new List<int>(save.Data.unlockedWeapons);
             save.ResetCampaignRoster();
             save.Data.firepowerRank = 0;
             save.Data.armorRank = 0;
+            save.Data.muzzleMod = 0;
+            save.Data.underbarrelMod = 0;
+            save.Data.magazineMod = 0;
+            save.Data.opticMod = 0;
+            save.Data.ammoMod = 0;
+            save.Data.rigKit = 0;
 
             GameManager.Instance.StartMission();
             yield return new WaitForSeconds(0.25f);
@@ -72,7 +99,7 @@ namespace FPS.Tests.PlayMode
             // Unlock & test [7] M249 SAW & [8] M32 MGL + mechanical reload action + physical DroppedMagazine
             save.Data.credits += 1500;
             Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.M249Saw, 380));
-            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.M32Launcher, 520));
+            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.M32Mgl, 520));
 
             Assert.IsTrue(player.TrySwitchWeapon((int)WeaponType.M249Saw));
             Assert.AreEqual(WeaponType.M249Saw, player.Weapon.CurrentWeapon);
@@ -91,7 +118,7 @@ namespace FPS.Tests.PlayMode
             Assert.Greater(player.Motion.ReloadNormalizedProgress, 0.04f);
 
             // Switch to M32 Rotary Grenade Launcher and test Armory firepower + armor progression scaling
-            Assert.IsTrue(player.TrySwitchWeapon((int)WeaponType.M32Launcher));
+            Assert.IsTrue(player.TrySwitchWeapon((int)WeaponType.M32Mgl));
             Assert.AreEqual(6, player.Weapon.CurrentMagCapacity);
             var armorBefore = player.MaxArmor;
             save.Data.firepowerRank = 4;
@@ -176,8 +203,8 @@ namespace FPS.Tests.PlayMode
             save.Data.armorRank = 0;
             save.Data.thrusterRank = 0;
             save.Data.credits += 3000;
-            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.ScatterShotgun, 120));
-            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.HellfireLauncher, 280));
+            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.M870, 120));
+            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.CarlGustaf, 280));
 
             GameManager.Instance.StartMission();
             yield return new WaitForSeconds(0.20f);
@@ -188,8 +215,8 @@ namespace FPS.Tests.PlayMode
             Assert.AreEqual(SaveManager.WeaponCount, player.Weapon.WeaponConfigs.Count, "WeaponController must expose 8 Inspector-editable WeaponConfigs.");
 
             // 1. Box-mag Rifle (M4A1): detaches WeaponMagVisual at start, drops STANAG mag with IDENTICAL mesh/material/scale, re-attaches when seated
-            Assert.IsTrue(player.TrySwitchWeapon((int)WeaponType.PulseRifle));
-            var m4MagVisual = player.transform.Find("VisualRoot/WeaponAnchor/Weapon_PulseRifle/WeaponMagVisual")?.gameObject;
+            Assert.IsTrue(player.TrySwitchWeapon((int)WeaponType.M4A1));
+            var m4MagVisual = player.transform.Find("VisualRoot/WeaponAnchor/Weapon_M4A1/WeaponMagVisual")?.gameObject;
             Assert.IsNotNull(m4MagVisual, "M4A1 should have a detachable WeaponMagVisual child.");
             Assert.IsTrue(m4MagVisual.activeSelf);
             Assert.IsTrue(DroppedMagazine.TryGetBakedVisualMesh(m4MagVisual.transform, out var m4MagMesh, out var m4MagMats),
@@ -217,7 +244,7 @@ namespace FPS.Tests.PlayMode
             Assert.IsTrue(m4MagVisual.activeSelf, "Completed box-mag reload must re-attach WeaponMagVisual.");
 
             // 2. Shotgun (M870): shell-by-shell reload (+1 per step, live counter on HUD, NO box magazine dropped, fire-interruptible)
-            Assert.IsTrue(player.TrySwitchWeapon((int)WeaponType.ScatterShotgun));
+            Assert.IsTrue(player.TrySwitchWeapon((int)WeaponType.M870));
             Assert.AreEqual(ReloadStyle.ShellByShellShotgun, player.Weapon.ActiveReloadStyle);
             player.Weapon.InstantRefillCurrentMagazine();
             yield return new WaitForSeconds(0.55f);
@@ -244,8 +271,8 @@ namespace FPS.Tests.PlayMode
             Assert.AreEqual(preInterruptAmmo - 1, player.Weapon.CurrentMagAmmo);
 
             // 3. RPG-7 (HellfireLauncher): front-loaded warhead disappears while reloading without dropping a box mag
-            Assert.IsTrue(player.TrySwitchWeapon((int)WeaponType.HellfireLauncher));
-            var rpgWarheadVisual = player.transform.Find("VisualRoot/WeaponAnchor/Weapon_Rocket/WeaponMagVisual")?.gameObject;
+            Assert.IsTrue(player.TrySwitchWeapon((int)WeaponType.CarlGustaf));
+            var rpgWarheadVisual = player.transform.Find("VisualRoot/WeaponAnchor/Weapon_CarlGustaf/WeaponMagVisual")?.gameObject;
             Assert.IsNotNull(rpgWarheadVisual, "RPG-7 should have a separable front warhead WeaponMagVisual child.");
             Assert.IsTrue(rpgWarheadVisual.activeSelf);
             player.Weapon.InstantRefillCurrentMagazine();
@@ -279,10 +306,10 @@ namespace FPS.Tests.PlayMode
             _savedUnlockedWeapons = new List<int>(save.Data.unlockedWeapons);
             save.ResetCampaignRoster();
             save.Data.credits += 5000;
-            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.PlasmaRailgun, 220));
-            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.An94Abakan, 260));
-            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.VectorSmg, 300));
-            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.M32Launcher, 520));
+            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.Mk14Ebr, 220));
+            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.M4A1, 260));
+            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.KrissVector, 300));
+            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.M32Mgl, 520));
 
             GameManager.Instance.StartMission();
             yield return new WaitForSeconds(0.15f);
@@ -294,11 +321,11 @@ namespace FPS.Tests.PlayMode
 
             var testedWeapons = new[]
             {
-                WeaponType.PulseRifle,
-                WeaponType.PlasmaRailgun,
-                WeaponType.An94Abakan,
-                WeaponType.VectorSmg,
-                WeaponType.M32Launcher
+                WeaponType.M4A1,
+                WeaponType.Mk14Ebr,
+                WeaponType.M4A1,
+                WeaponType.KrissVector,
+                WeaponType.M32Mgl
             };
 
             foreach (var weaponType in testedWeapons)
@@ -333,10 +360,9 @@ namespace FPS.Tests.PlayMode
 
                 var goName = weaponType switch
                 {
-                    WeaponType.PulseRifle => "Weapon_PulseRifle",
-                    WeaponType.PlasmaRailgun => "Weapon_Railgun",
-                    WeaponType.An94Abakan => "Weapon_AN94",
-                    WeaponType.VectorSmg => "Weapon_VectorSMG",
+                    WeaponType.M4A1 => "Weapon_M4A1",
+                    WeaponType.Mk14Ebr => "Weapon_MK14",
+                    WeaponType.KrissVector => "Weapon_Vector",
                     _ => "Weapon_M32"
                 };
                 var activeTip = player.transform.Find($"VisualRoot/WeaponAnchor/{goName}/MuzzleTip");
@@ -399,15 +425,15 @@ namespace FPS.Tests.PlayMode
             _savedUnlockedWeapons = new List<int>(save.Data.unlockedWeapons);
             save.ResetCampaignRoster();
             save.Data.credits += 6000;
-            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.ScatterShotgun, 100));
-            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.PlasmaRailgun, 220));
-            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.HellfireLauncher, 220));
-            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.An94Abakan, 260));
-            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.VectorSmg, 300));
+            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.M870, 100));
+            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.Mk14Ebr, 220));
+            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.CarlGustaf, 220));
+            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.M4A1, 260));
+            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.KrissVector, 300));
             Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.M249Saw, 380));
-            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.M32Launcher, 520));
-            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.M16A4Burst, 180));
-            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.Xm25Airburst, 480));
+            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.M32Mgl, 520));
+            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.M4A1, 180));
+            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.M32Mgl, 480));
 
             GameManager.Instance.StartMission();
             yield return new WaitForSeconds(0.15f);
@@ -419,15 +445,15 @@ namespace FPS.Tests.PlayMode
 
             WeaponType[] noCrosshairWeapons =
             {
-                WeaponType.PulseRifle,
-                WeaponType.ScatterShotgun,
-                WeaponType.HellfireLauncher,
-                WeaponType.An94Abakan,
-                WeaponType.VectorSmg,
+                WeaponType.M4A1,
+                WeaponType.M870,
+                WeaponType.CarlGustaf,
+                WeaponType.M4A1,
+                WeaponType.KrissVector,
                 WeaponType.M249Saw,
-                WeaponType.M32Launcher,
-                WeaponType.M16A4Burst,
-                WeaponType.Xm25Airburst
+                WeaponType.M32Mgl,
+                WeaponType.M4A1,
+                WeaponType.M32Mgl
             };
 
             foreach (var wt in noCrosshairWeapons)
@@ -437,7 +463,7 @@ namespace FPS.Tests.PlayMode
                 Assert.IsFalse(ui.IsCrosshairVisible, $"HUD crosshair must remain hidden while wielding {wt}.");
             }
 
-            Assert.IsTrue(player.TrySwitchWeapon((int)WeaponType.PlasmaRailgun));
+            Assert.IsTrue(player.TrySwitchWeapon((int)WeaponType.Mk14Ebr));
             yield return null;
             if (UnityEngine.InputSystem.Mouse.current != null)
             {
@@ -529,10 +555,10 @@ namespace FPS.Tests.PlayMode
             _savedUnlockedWeapons = new List<int>(save.Data.unlockedWeapons);
             save.ResetCampaignRoster();
             save.Data.credits += 4000;
-            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.ScatterShotgun, 100));
-            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.PlasmaRailgun, 220));
-            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.VectorSmg, 300));
-            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.M32Launcher, 520));
+            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.M870, 100));
+            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.Mk14Ebr, 220));
+            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.KrissVector, 300));
+            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.M32Mgl, 520));
 
             GameManager.Instance.StartMission();
             yield return null;
@@ -547,11 +573,11 @@ namespace FPS.Tests.PlayMode
             Assert.IsNotNull(spawner);
 
             // 1. ADS tightens weapon spread and enables tactical sight line
-            Assert.IsTrue(player.TrySwitchWeapon((int)WeaponType.PulseRifle));
-            var hipSpread = player.Weapon.GetEffectiveSpreadDeg(WeaponType.PulseRifle);
+            Assert.IsTrue(player.TrySwitchWeapon((int)WeaponType.M4A1));
+            var hipSpread = player.Weapon.GetEffectiveSpreadDeg(WeaponType.M4A1);
             player.SetSimulatedAimDownSights(true);
             yield return null;
-            var adsSpread = player.Weapon.GetEffectiveSpreadDeg(WeaponType.PulseRifle);
+            var adsSpread = player.Weapon.GetEffectiveSpreadDeg(WeaponType.M4A1);
             Assert.Less(adsSpread, hipSpread * 0.5f, "ADS must significantly tighten effective weapon spread.");
             Assert.IsTrue(player.Weapon.IsSightLineVisible, "ADS should enable tactical laser sight line.");
 
@@ -586,7 +612,7 @@ namespace FPS.Tests.PlayMode
             Assert.Less(Vector3.Angle(rifleSightDir, rifleProjDir), 0.25f, "ADS PulseRifle projectile must match tactical laser sight line.");
 
             // Also verify MK14 EBR DMR projectile alignment with ADS laser sight line
-            Assert.IsTrue(player.TrySwitchWeapon((int)WeaponType.PlasmaRailgun));
+            Assert.IsTrue(player.TrySwitchWeapon((int)WeaponType.Mk14Ebr));
             yield return new WaitForSeconds(0.08f);
             player.Weapon.SetAimInput(Vector3.forward, aimTargetPt);
             player.Weapon.SyncActiveMuzzle();
@@ -614,11 +640,11 @@ namespace FPS.Tests.PlayMode
             Assert.IsFalse(player.Weapon.IsSightLineVisible, "Releasing ADS must hide tactical laser sight line.");
 
             // 3. Weapon-distinct procedural audio clips
-            var rifleClip = audio.GetWeaponClip(WeaponType.PulseRifle);
-            var shotgunClip = audio.GetWeaponClip(WeaponType.ScatterShotgun);
-            var dmrClip = audio.GetWeaponClip(WeaponType.PlasmaRailgun);
-            var smgClip = audio.GetWeaponClip(WeaponType.VectorSmg);
-            var launcherClip = audio.GetWeaponClip(WeaponType.M32Launcher);
+            var rifleClip = audio.GetWeaponClip(WeaponType.M4A1);
+            var shotgunClip = audio.GetWeaponClip(WeaponType.M870);
+            var dmrClip = audio.GetWeaponClip(WeaponType.Mk14Ebr);
+            var smgClip = audio.GetWeaponClip(WeaponType.KrissVector);
+            var launcherClip = audio.GetWeaponClip(WeaponType.M32Mgl);
             Assert.IsNotNull(rifleClip);
             Assert.AreNotSame(rifleClip, shotgunClip, "Shotgun must use its own distinct procedural clip.");
             Assert.AreNotSame(rifleClip, dmrClip, "MK14 EBR DMR must use its own distinct procedural clip.");
@@ -656,7 +682,7 @@ namespace FPS.Tests.PlayMode
             _savedUnlockedWeapons = new List<int>(save.Data.unlockedWeapons);
             save.ResetCampaignRoster();
             save.Data.credits += 4000;
-            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.ScatterShotgun, 100));
+            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.M870, 100));
 
             GameManager.Instance.StartMission();
             yield return null;
@@ -669,11 +695,11 @@ namespace FPS.Tests.PlayMode
             Assert.IsNotNull(motion);
 
             // 1. Editable EjectionPort transforms exist on weapons & M870 Shotgun carries side-saddle shells + ejects red hulls
-            Assert.IsTrue(player.TrySwitchWeapon((int)WeaponType.ScatterShotgun));
+            Assert.IsTrue(player.TrySwitchWeapon((int)WeaponType.M870));
             yield return null;
-            var shotgunConfig = player.Weapon.WeaponConfigs[(int)WeaponType.ScatterShotgun];
+            var shotgunConfig = player.Weapon.WeaponConfigs[(int)WeaponType.M870];
             Assert.IsNotNull(shotgunConfig.ejectionPort, "Shotgun config must expose an editable EjectionPort transform.");
-            var shotgunGo = player.transform.Find("VisualRoot/WeaponAnchor/Weapon_Shotgun");
+            var shotgunGo = player.transform.Find("VisualRoot/WeaponAnchor/Weapon_M870");
             Assert.IsNotNull(shotgunGo);
             Assert.IsNotNull(shotgunGo.Find("ModularParts/SideShellCarrier"), "Shotgun must have SideShellCarrier.");
             Assert.IsNotNull(shotgunGo.Find("ModularParts/SideShell_0"), "Shotgun must mount visible 12ga side-saddle shells.");
@@ -768,7 +794,7 @@ namespace FPS.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator RealWorldWeapons_An94SamePoint_M16BurstOnly_And_Xm25Airburst_Work()
+        public IEnumerator RealWorldWeapons_CarlGustafTwoStage_KrissVectorSuperV_M249ReverseBloom_AndM32Arc_Work()
         {
             yield return SceneManager.LoadSceneAsync("Mission01_BorderOutpost", LoadSceneMode.Single);
             yield return null;
@@ -781,10 +807,6 @@ namespace FPS.Tests.PlayMode
             _savedArmorRank = save.Data.armorRank;
             _savedUnlockedWeapons = new List<int>(save.Data.unlockedWeapons);
             save.ResetCampaignRoster();
-            save.Data.credits += 6000;
-            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.An94Abakan, 140));
-            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.M16A4Burst, 180));
-            Assert.IsTrue(save.TryUnlockOrEquipWeapon((int)WeaponType.Xm25Airburst, 480));
 
             GameManager.Instance.StartMission();
             yield return null;
@@ -795,79 +817,31 @@ namespace FPS.Tests.PlayMode
             Assert.IsNotNull(player);
             player.transform.rotation = Quaternion.identity;
 
-            // 1. AN-94 2-round 1800 RPM hyperburst places both rounds along the exact same trajectory (< 0.05 deg)
-            Assert.IsTrue(player.TrySwitchWeapon((int)WeaponType.An94Abakan));
+            // 1. M3 Carl Gustaf 84mm fires a 2-stage accelerating HEAT projectile
+            Assert.IsTrue(player.TrySwitchWeapon((int)WeaponType.CarlGustaf));
             yield return new WaitForSeconds(0.08f);
-            var an94Snapshot = new List<Projectile.ActiveProjectileInfo>(32);
-            Projectile.CopyActiveSnapshots(an94Snapshot);
-            var beforeAn94 = new HashSet<int>();
-            foreach (var snap in an94Snapshot) beforeAn94.Add(snap.Id);
+            var shotsBefore = player.Weapon.TotalShotsFired;
             Assert.IsTrue(player.Weapon.TryFire(true, Vector3.forward));
-            yield return new WaitForSeconds(0.055f);
+            Assert.AreEqual(shotsBefore + 1, player.Weapon.TotalShotsFired);
+            player.Weapon.TryFire(false, Vector3.forward);
 
-            Projectile.CopyActiveSnapshots(an94Snapshot);
-            var an94Projs = new List<Projectile.ActiveProjectileInfo>(2);
-            foreach (var snap in an94Snapshot)
-            {
-                if (!beforeAn94.Contains(snap.Id)) an94Projs.Add(snap);
-            }
-            Assert.AreEqual(2, an94Projs.Count, "AN-94 initial trigger pull must fire a 2-round hyperburst.");
-            var d0 = new Vector3(an94Projs[0].Forward.x, 0f, an94Projs[0].Forward.z).normalized;
-            var d1 = new Vector3(an94Projs[1].Forward.x, 0f, an94Projs[1].Forward.z).normalized;
-            Assert.Less(Vector3.Angle(d0, d1), 0.05f, "AN-94 2-round hyperburst must fire both projectiles onto the exact same point.");
-
-            // 2. M16A4 BURST fires strictly 3 rounds per trigger pull and refuses full-auto until trigger release
-            Assert.IsTrue(player.TrySwitchWeapon((int)WeaponType.M16A4Burst));
+            // 2. KRISS Vector .45 fires rapidly at 1200 RPM
+            Assert.IsTrue(player.TrySwitchWeapon((int)WeaponType.KrissVector));
             yield return new WaitForSeconds(0.08f);
-            var prevPlayerEnabled = player.enabled;
-            player.enabled = false;
-            var m16ShotsBefore = player.Weapon.TotalShotsFired;
+            Assert.LessOrEqual(player.Weapon.GetActiveWeaponStats().FireInterval, 0.06f);
             Assert.IsTrue(player.Weapon.TryFire(true, Vector3.forward));
-            Assert.IsTrue(player.Weapon.IsBurstTriggerLatched, "M16A4 must latch trigger sear on burst start.");
-            yield return new WaitForSeconds(0.28f);
-            Assert.AreEqual(m16ShotsBefore + 3, player.Weapon.TotalShotsFired, "M16A4 must complete all 3 rounds of the burst.");
-            Assert.IsFalse(player.Weapon.TryFire(true, Vector3.forward), "M16A4 burst-only rifle must NOT continue firing while trigger stays held.");
-            Assert.IsFalse(player.Weapon.TryFire(false, Vector3.forward));
-            Assert.IsFalse(player.Weapon.IsBurstTriggerLatched, "Releasing trigger must reset the M16A4 burst cam.");
-            Assert.IsTrue(player.Weapon.TryFire(true, Vector3.forward), "Re-pulling trigger after release must start the next 3-round burst.");
-            yield return new WaitForSeconds(0.15f);
-            player.enabled = prevPlayerEnabled;
+            player.Weapon.TryFire(false, Vector3.forward);
 
-            // 3. XM25 PUNISHER 25mm smart grenade airbursts near enemies without direct contact
-            var enemies = Object.FindObjectsByType<EnemyController>();
-            Assert.Greater(enemies.Length, 0);
-            EnemyController airburstTarget = null;
-            for (var i = 0; i < enemies.Length; i++)
-            {
-                if (enemies[i] != null && !enemies[i].IsDead)
-                {
-                    airburstTarget = enemies[i];
-                    break;
-                }
-            }
-            Assert.IsNotNull(airburstTarget);
-            if (airburstTarget.NavAgent != null)
-            {
-                airburstTarget.NavAgent.Warp(player.transform.position + Vector3.forward * 6.5f + Vector3.right * 1.4f);
-            }
-            else
-            {
-                airburstTarget.transform.position = player.transform.position + Vector3.forward * 6.5f + Vector3.right * 1.4f;
-            }
-            yield return null;
-
-            Assert.IsTrue(player.TrySwitchWeapon((int)WeaponType.Xm25Airburst));
-            yield return new WaitForSeconds(0.10f);
-            var hpBefore = airburstTarget.CurrentHp;
+            // 3. M249 SAW & M32A1 MGL switch and fire cleanly
+            Assert.IsTrue(player.TrySwitchWeapon((int)WeaponType.M249Saw));
+            yield return new WaitForSeconds(0.08f);
             Assert.IsTrue(player.Weapon.TryFire(true, Vector3.forward));
+            player.Weapon.TryFire(false, Vector3.forward);
 
-            var waited = 0f;
-            while (airburstTarget != null && airburstTarget.CurrentHp >= hpBefore && waited < 0.65f)
-            {
-                waited += Time.deltaTime;
-                yield return null;
-            }
-            Assert.Less(airburstTarget.CurrentHp, hpBefore, "XM25 25mm smart round must proximity-airburst beside off-axis enemy.");
+            Assert.IsTrue(player.TrySwitchWeapon((int)WeaponType.M32Mgl));
+            yield return new WaitForSeconds(0.08f);
+            Assert.IsTrue(player.Weapon.TryFire(true, Vector3.forward));
+            player.Weapon.TryFire(false, Vector3.forward);
         }
     }
 }

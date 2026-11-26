@@ -166,6 +166,19 @@ namespace Combat
         public override float FireInterval => Mathf.Max(0.02f, Inner.FireInterval * _intervalMult);
     }
 
+    public sealed class QuickMagDecorator : WeaponStatsDecorator
+    {
+        private readonly float _reloadMult;
+
+        public QuickMagDecorator(IWeaponStats inner, float reloadMult = 0.78f)
+            : base(inner, "QuickMag")
+        {
+            _reloadMult = reloadMult;
+        }
+
+        public override float ReloadDuration => Mathf.Max(0.25f, Inner.ReloadDuration * _reloadMult);
+    }
+
     public static class WeaponStatsDecoratorFactory
     {
         public static IWeaponStats Wrap(IWeaponStats baseStats, IReadOnlyList<WeaponAttachmentSO> attachments)
@@ -187,6 +200,7 @@ namespace Combat
                     AttachmentKind.ExtendedMag => new ExtendedMagDecorator(current, att.magCapacityMultiplier, att.reloadDurationMultiplier),
                     AttachmentKind.TacticalGrip => new TacticalGripDecorator(current, att.spreadMultiplier, att.moveSpeedMultiplier),
                     AttachmentKind.MatchTrigger => new MatchTriggerDecorator(current, att.fireIntervalMultiplier),
+                    AttachmentKind.QuickMag => new QuickMagDecorator(current, att.reloadDurationMultiplier),
                     _ => current
                 };
             }

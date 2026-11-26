@@ -176,16 +176,13 @@ namespace Editor
 
         public struct UnifiedArsenalMeshPack
         {
-            public Mesh PulseRifle;
-            public Mesh Shotgun;
-            public Mesh RailgunDmr;
-            public Mesh RpgLauncher;
-            public Mesh An94;
-            public Mesh VectorSmg;
+            public Mesh M4A1;
+            public Mesh M870;
+            public Mesh Mk14Ebr;
+            public Mesh CarlGustaf;
+            public Mesh KrissVector;
             public Mesh M249;
             public Mesh M32;
-            public Mesh M16A4;
-            public Mesh Xm25;
             public Mesh Ak74;
             public Mesh Pkm;
             public Mesh SniperRifle;
@@ -195,7 +192,7 @@ namespace Editor
             public Mesh MagAkCurved;
             public Mesh MagVectorStick;
             public Mesh MagM249Box;
-            public Mesh MagRpgWarhead;
+            public Mesh MagCarlGustafHeat;
             public Mesh MagM32Cylinder;
             public Mesh ShotgunShell;
         }
@@ -533,18 +530,43 @@ namespace Editor
                 AssetDatabase.CreateFolder("Assets/Models", "ProBuilder");
             }
 
+            string[] obsoleteAssets =
+            {
+                SavedMeshesDir + "/PB_Weapon_PulseRifle.asset",
+                SavedMeshesDir + "/PB_Weapon_Shotgun.asset",
+                SavedMeshesDir + "/PB_Weapon_Railgun.asset",
+                SavedMeshesDir + "/PB_Weapon_Rocket.asset",
+                SavedMeshesDir + "/PB_Weapon_AN94.asset",
+                SavedMeshesDir + "/PB_Weapon_VectorSMG.asset",
+                SavedMeshesDir + "/PB_Weapon_M16A4.asset",
+                SavedMeshesDir + "/PB_Weapon_XM25.asset",
+                SavedMeshesDir + "/PB_Mag_RpgWarhead.asset",
+                "Assets/Prefabs/Weapons/Prefab_Weapon_PulseRifle.prefab",
+                "Assets/Prefabs/Weapons/Prefab_Weapon_Shotgun.prefab",
+                "Assets/Prefabs/Weapons/Prefab_Weapon_Railgun.prefab",
+                "Assets/Prefabs/Weapons/Prefab_Weapon_Rocket.prefab",
+                "Assets/Prefabs/Weapons/Prefab_Weapon_AN94.prefab",
+                "Assets/Prefabs/Weapons/Prefab_Weapon_VectorSMG.prefab",
+                "Assets/Prefabs/Weapons/Prefab_Weapon_M16A4.prefab",
+                "Assets/Prefabs/Weapons/Prefab_Weapon_XM25.prefab",
+                "Assets/Prefabs/Magazines/Prefab_Mag_RpgWarhead.prefab",
+                "Assets/Prefabs/Magazines/Prefab_Mag_M16Stanag.prefab",
+                "Assets/Prefabs/Magazines/Prefab_Mag_Xm25Box.prefab"
+            };
+            foreach (var obsPath in obsoleteAssets)
+            {
+                if (File.Exists(obsPath)) AssetDatabase.DeleteAsset(obsPath);
+            }
+
             var pack = new UnifiedArsenalMeshPack
             {
-                PulseRifle = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Weapon_PulseRifle.asset", "PB_Weapon_PulseRifle", referenceSingleMat, BuildPulseRifleParts),
-                Shotgun = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Weapon_Shotgun.asset", "PB_Weapon_Shotgun", referenceSingleMat, BuildShotgunParts),
-                RailgunDmr = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Weapon_Railgun.asset", "PB_Weapon_Railgun", referenceSingleMat, BuildRailgunDmrParts),
-                RpgLauncher = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Weapon_Rocket.asset", "PB_Weapon_Rocket", referenceSingleMat, BuildRpg7LauncherParts),
-                An94 = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Weapon_AN94.asset", "PB_Weapon_AN94", referenceSingleMat, BuildAn94Parts),
-                VectorSmg = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Weapon_VectorSMG.asset", "PB_Weapon_VectorSMG", referenceSingleMat, BuildVectorSmgParts),
+                M4A1 = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Weapon_M4A1.asset", "PB_Weapon_M4A1", referenceSingleMat, BuildM4A1Parts),
+                M870 = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Weapon_M870.asset", "PB_Weapon_M870", referenceSingleMat, BuildShotgunParts),
+                Mk14Ebr = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Weapon_MK14.asset", "PB_Weapon_MK14", referenceSingleMat, BuildRailgunDmrParts),
+                CarlGustaf = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Weapon_CarlGustaf.asset", "PB_Weapon_CarlGustaf", referenceSingleMat, BuildCarlGustafParts),
+                KrissVector = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Weapon_Vector.asset", "PB_Weapon_Vector", referenceSingleMat, BuildVectorSmgParts),
                 M249 = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Weapon_M249.asset", "PB_Weapon_M249", referenceSingleMat, BuildM249Parts),
                 M32 = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Weapon_M32.asset", "PB_Weapon_M32", referenceSingleMat, BuildM32Parts),
-                M16A4 = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Weapon_M16A4.asset", "PB_Weapon_M16A4", referenceSingleMat, BuildM16A4Parts),
-                Xm25 = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Weapon_XM25.asset", "PB_Weapon_XM25", referenceSingleMat, BuildXm25Parts),
                 Ak74 = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Weapon_AK74.asset", "PB_Weapon_AK74", referenceSingleMat, BuildAk74Parts),
                 Pkm = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Weapon_PKM.asset", "PB_Weapon_PKM", referenceSingleMat, BuildPkmParts),
                 SniperRifle = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_SniperOpticRifle.asset", "PB_SniperOpticRifle", referenceSingleMat, BuildSniperRifleParts),
@@ -554,7 +576,7 @@ namespace Editor
                 MagAkCurved = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Mag_AkCurved.asset", "PB_Mag_AkCurved", referenceSingleMat, BuildMagAkCurvedParts),
                 MagVectorStick = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Mag_VectorStick.asset", "PB_Mag_VectorStick", referenceSingleMat, BuildMagVectorStickParts),
                 MagM249Box = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Mag_M249Box.asset", "PB_Mag_M249Box", referenceSingleMat, BuildMagM249BoxParts),
-                MagRpgWarhead = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Mag_RpgWarhead.asset", "PB_Mag_RpgWarhead", referenceSingleMat, BuildMagRpgWarheadParts),
+                MagCarlGustafHeat = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Mag_CarlGustafHeat.asset", "PB_Mag_CarlGustafHeat", referenceSingleMat, BuildMagCarlGustafHeatParts),
                 MagM32Cylinder = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Mag_M32Cylinder.asset", "PB_Mag_M32Cylinder", referenceSingleMat, BuildMagM32CylinderParts),
                 ShotgunShell = BuildAndSaveSingleSubmeshAsset(SavedMeshesDir + "/PB_Mag_ShotgunShell.asset", "PB_Mag_ShotgunShell", referenceSingleMat, BuildShotgunShellParts)
             };
@@ -579,11 +601,8 @@ namespace Editor
                 mats.Steel,
                 mats.OliveDrab,
                 mats.DarkPolymer,
-                mats.DarkPolymer,
                 mats.OliveDrab,
-                mats.Steel,
-                mats.Steel,
-                mats.OliveDrab
+                mats.Steel
             };
 
             SingleSubmeshPartBuilder[] magPartBuilders =
@@ -591,26 +610,20 @@ namespace Editor
                 BuildMagStanagParts,
                 BuildShotgunShellParts,
                 BuildMagDmrBoxParts,
-                BuildMagRpgWarheadParts,
-                BuildMagAkCurvedParts,
+                BuildMagCarlGustafHeatParts,
                 BuildMagVectorStickParts,
                 BuildMagM249BoxParts,
-                BuildMagM32CylinderParts,
-                BuildMagStanagParts,
-                BuildMagDmrBoxParts
+                BuildMagM32CylinderParts
             };
             string[] magPrefabNames =
             {
                 "Prefab_Mag_Stanag",
                 "Prefab_Mag_ShotgunShell",
                 "Prefab_Mag_DmrBox",
-                "Prefab_Mag_RpgWarhead",
-                "Prefab_Mag_AkCurved",
+                "Prefab_Mag_CarlGustafHeat",
                 "Prefab_Mag_VectorStick",
                 "Prefab_Mag_M249Box",
-                "Prefab_Mag_M32Cylinder",
-                "Prefab_Mag_M16Stanag",
-                "Prefab_Mag_Xm25Box"
+                "Prefab_Mag_M32Cylinder"
             };
             var magPrefabs = new GameObject[SaveManager.WeaponCount];
             for (var i = 0; i < SaveManager.WeaponCount; i++)
@@ -624,64 +637,46 @@ namespace Editor
 
             var playerPrefabs = new GameObject[SaveManager.WeaponCount];
             playerPrefabs[0] = BuildModularWeaponPrefab(
-                "Assets/Prefabs/Weapons/Prefab_Weapon_PulseRifle.prefab", "Weapon_PulseRifle",
-                BuildPulseRifleParts, mats, 0.72f, Vector3.zero,
-                new Vector3(0f, -0.028f, 0.185f), new Vector3(0f, -0.062f, -0.036f), new Vector3(0f, 0.022f, 0.620f),
+                "Assets/Prefabs/Weapons/Prefab_Weapon_M4A1.prefab", "Weapon_M4A1",
+                BuildM4A1Parts, mats, 0.72f, Vector3.zero,
+                new Vector3(0f, -0.028f, 0.185f), new Vector3(0f, -0.062f, -0.036f), new Vector3(0f, 0.022f, 0.605f),
                 meshes.MagStanag, magMaterials[0], new Vector3(0f, -0.105f, 0.082f), Vector3.zero);
 
             playerPrefabs[1] = BuildModularWeaponPrefab(
-                "Assets/Prefabs/Weapons/Prefab_Weapon_Shotgun.prefab", "Weapon_Shotgun",
+                "Assets/Prefabs/Weapons/Prefab_Weapon_M870.prefab", "Weapon_M870",
                 BuildShotgunParts, mats, 0.73f, Vector3.zero,
                 new Vector3(0f, -0.012f, 0.195f), new Vector3(0f, -0.062f, -0.058f), new Vector3(0f, 0.030f, 0.585f),
                 null, null, Vector3.zero, Vector3.zero);
 
             playerPrefabs[2] = BuildModularWeaponPrefab(
-                "Assets/Prefabs/Weapons/Prefab_Weapon_Railgun.prefab", "Weapon_Railgun",
+                "Assets/Prefabs/Weapons/Prefab_Weapon_MK14.prefab", "Weapon_MK14",
                 BuildRailgunDmrParts, mats, 0.72f, new Vector3(0f, 0f, -0.02f),
                 new Vector3(0f, -0.010f, 0.210f), new Vector3(0f, -0.060f, -0.056f), new Vector3(0f, 0.022f, 0.765f),
                 meshes.MagDmrBox, magMaterials[2], new Vector3(0f, -0.105f, 0.085f), Vector3.zero);
 
             playerPrefabs[3] = BuildModularWeaponPrefab(
-                "Assets/Prefabs/Weapons/Prefab_Weapon_Rocket.prefab", "Weapon_Rocket",
-                BuildRpg7LauncherParts, mats, 0.86f, new Vector3(0.04f, 0.04f, -0.06f),
-                new Vector3(0f, -0.068f, 0.138f), new Vector3(0f, -0.068f, -0.034f), new Vector3(0f, 0.025f, 0.605f),
-                meshes.MagRpgWarhead, magMaterials[3], new Vector3(0f, 0.029f, 0.565f), Vector3.zero);
+                "Assets/Prefabs/Weapons/Prefab_Weapon_CarlGustaf.prefab", "Weapon_CarlGustaf",
+                BuildCarlGustafParts, mats, 0.86f, new Vector3(0.04f, 0.04f, -0.06f),
+                new Vector3(0f, -0.068f, 0.138f), new Vector3(0f, -0.068f, -0.034f), new Vector3(0f, 0.025f, 0.520f),
+                meshes.MagCarlGustafHeat, magMaterials[3], new Vector3(0f, 0.029f, 0.440f), Vector3.zero);
 
             playerPrefabs[4] = BuildModularWeaponPrefab(
-                "Assets/Prefabs/Weapons/Prefab_Weapon_AN94.prefab", "Weapon_AN94",
-                BuildAn94Parts, mats, 0.72f, Vector3.zero,
-                new Vector3(0f, -0.024f, 0.195f), new Vector3(0f, -0.062f, -0.042f), new Vector3(0f, 0.018f, 0.665f),
-                meshes.MagAkCurved, magMaterials[4], new Vector3(0.008f, -0.105f, 0.085f), new Vector3(0f, 0f, 5f));
+                "Assets/Prefabs/Weapons/Prefab_Weapon_Vector.prefab", "Weapon_Vector",
+                BuildVectorSmgParts, mats, 0.72f, new Vector3(0f, 0f, 0.02f),
+                new Vector3(0f, -0.042f, 0.180f), new Vector3(0f, -0.062f, -0.035f), new Vector3(0f, 0.014f, 0.385f),
+                meshes.MagVectorStick, magMaterials[4], new Vector3(0f, -0.145f, 0.120f), Vector3.zero);
 
             playerPrefabs[5] = BuildModularWeaponPrefab(
-                "Assets/Prefabs/Weapons/Prefab_Weapon_VectorSMG.prefab", "Weapon_VectorSMG",
-                BuildVectorSmgParts, mats, 0.72f, new Vector3(0f, 0f, 0.02f),
-                new Vector3(0f, -0.042f, 0.180f), new Vector3(0f, -0.062f, -0.035f), new Vector3(0f, 0.014f, 0.435f),
-                meshes.MagVectorStick, magMaterials[5], new Vector3(0f, -0.145f, 0.120f), Vector3.zero);
-
-            playerPrefabs[6] = BuildModularWeaponPrefab(
                 "Assets/Prefabs/Weapons/Prefab_Weapon_M249.prefab", "Weapon_M249",
                 BuildM249Parts, mats, 0.74f, Vector3.zero,
                 new Vector3(0f, -0.038f, 0.260f), new Vector3(0f, -0.078f, -0.058f), new Vector3(0f, 0.018f, 0.730f),
-                meshes.MagM249Box, magMaterials[6], new Vector3(0.025f, -0.100f, 0.120f), Vector3.zero);
+                meshes.MagM249Box, magMaterials[5], new Vector3(0.025f, -0.100f, 0.120f), Vector3.zero);
 
-            playerPrefabs[7] = BuildModularWeaponPrefab(
+            playerPrefabs[6] = BuildModularWeaponPrefab(
                 "Assets/Prefabs/Weapons/Prefab_Weapon_M32.prefab", "Weapon_M32",
                 BuildM32Parts, mats, 0.76f, Vector3.zero,
                 new Vector3(0f, -0.070f, 0.235f), new Vector3(0f, -0.072f, -0.082f), new Vector3(0f, 0.024f, 0.440f),
-                meshes.MagM32Cylinder, magMaterials[7], new Vector3(0f, 0.015f, 0.060f), Vector3.zero);
-
-            playerPrefabs[8] = BuildModularWeaponPrefab(
-                "Assets/Prefabs/Weapons/Prefab_Weapon_M16A4.prefab", "Weapon_M16A4",
-                BuildM16A4Parts, mats, 0.72f, Vector3.zero,
-                new Vector3(0f, -0.042f, 0.180f), new Vector3(0f, -0.062f, -0.036f), new Vector3(0f, 0.022f, 0.720f),
-                meshes.MagStanag, magMaterials[8], new Vector3(0f, -0.105f, 0.082f), Vector3.zero);
-
-            playerPrefabs[9] = BuildModularWeaponPrefab(
-                "Assets/Prefabs/Weapons/Prefab_Weapon_XM25.prefab", "Weapon_XM25",
-                BuildXm25Parts, mats, 0.74f, Vector3.zero,
-                new Vector3(0f, -0.034f, 0.210f), new Vector3(0f, -0.062f, 0.028f), new Vector3(0f, 0.018f, 0.535f),
-                meshes.MagDmrBox, magMaterials[9], new Vector3(0f, -0.105f, -0.145f), Vector3.zero);
+                meshes.MagM32Cylinder, magMaterials[6], new Vector3(0f, 0.015f, 0.060f), Vector3.zero);
 
             var ak74Prefab = BuildModularWeaponPrefab(
                 "Assets/Prefabs/Weapons/Prefab_Weapon_AK74.prefab", "EnemyWeapon_AK74",
@@ -1018,7 +1013,7 @@ namespace Editor
             AddSafeBevelPart(parts, "ButtPlate", new Vector3(0.068f, 0.160f, 0.048f), new Vector3(0f, -0.020f, -0.39f), mat, color: grip);
         }
 
-        private static void BuildPulseRifleParts(List<ProBuilderMesh> parts, Material mat)
+        private static void BuildM4A1Parts(List<ProBuilderMesh> parts, Material mat)
         {
             var steel = new Color(0.84f, 0.88f, 0.92f, 1f);
             var coyote = new Color(0.92f, 0.80f, 0.58f, 1f);
@@ -1031,16 +1026,14 @@ namespace Editor
             AddSafeBevelPart(parts, "BrassDeflector", new Vector3(0.022f, 0.036f, 0.048f), new Vector3(0.046f, 0.030f, -0.02f), mat, color: darkGrip);
             AddSafeBevelPart(parts, "ChargingHandleT", new Vector3(0.072f, 0.018f, 0.028f), new Vector3(0f, 0.056f, -0.14f), mat, color: darkGrip);
             AddSafeBevelPart(parts, "TopRail", new Vector3(0.044f, 0.014f, 0.56f), new Vector3(0f, 0.068f, 0.14f), mat, color: darkGrip);
-            AddSafeBevelPart(parts, "Peq15LaserBox", new Vector3(0.056f, 0.024f, 0.095f), new Vector3(0f, 0.084f, 0.38f), mat, color: coyote);
             AddSafeBevelPart(parts, "RearFlipIron", new Vector3(0.034f, 0.032f, 0.028f), new Vector3(0f, 0.090f, -0.09f), mat, color: darkGrip);
             AddSafeBevelPart(parts, "FrontFlipPost", new Vector3(0.028f, 0.032f, 0.026f), new Vector3(0f, 0.090f, 0.45f), mat, color: darkGrip);
-            AddSafeBevelPart(parts, "QuadRailHandguard", new Vector3(0.086f, 0.080f, 0.34f), new Vector3(0f, 0.024f, 0.31f), mat, color: darkGrip);
-            AddSafeBevelPart(parts, "RailCoverL", new Vector3(0.016f, 0.036f, 0.24f), new Vector3(-0.048f, 0.024f, 0.30f), mat, color: coyote);
-            AddSafeBevelPart(parts, "RailCoverR", new Vector3(0.016f, 0.036f, 0.24f), new Vector3(0.048f, 0.024f, 0.30f), mat, color: coyote);
-            AddSafeBevelPart(parts, "AngledForegrip", new Vector3(0.050f, 0.036f, 0.14f), new Vector3(0f, -0.026f, 0.26f), mat, color: coyote);
+            AddSafeBevelPart(parts, "RisIIHandguard", new Vector3(0.086f, 0.080f, 0.34f), new Vector3(0f, 0.024f, 0.31f), mat, color: coyote);
+            AddSafeBevelPart(parts, "RailVentL", new Vector3(0.016f, 0.036f, 0.24f), new Vector3(-0.048f, 0.024f, 0.30f), mat, color: darkGrip);
+            AddSafeBevelPart(parts, "RailVentR", new Vector3(0.016f, 0.036f, 0.24f), new Vector3(0.048f, 0.024f, 0.30f), mat, color: darkGrip);
             parts.Add(MakeCyl("CarbineBarrel", 10, 0.023f, 0.36f, new Vector3(0f, 0.031f, 0.62f), mat, rot: fwdRot, color: steel));
             parts.Add(MakeCyl("GasBlock", 8, 0.030f, 0.052f, new Vector3(0f, 0.034f, 0.48f), mat, rot: fwdRot, color: darkGrip));
-            AddSafeBevelPart(parts, "MuzzleCompensator", new Vector3(0.038f, 0.036f, 0.085f), new Vector3(0f, 0.031f, 0.82f), mat, color: darkGrip);
+            parts.Add(MakeCyl("A2Birdcage", 8, 0.028f, 0.065f, new Vector3(0f, 0.031f, 0.80f), mat, rot: fwdRot, color: darkGrip));
             parts.Add(MakeCyl("BufferTube", 10, 0.029f, 0.25f, new Vector3(0f, 0.024f, -0.22f), mat, rot: fwdRot, color: darkGrip));
             AddSafeBevelPart(parts, "SopmodStock", new Vector3(0.078f, 0.142f, 0.25f), new Vector3(0f, -0.008f, -0.32f), mat, color: coyote);
             AddSafeBevelPart(parts, "ButtPad", new Vector3(0.082f, 0.150f, 0.034f), new Vector3(0f, -0.012f, -0.45f), mat, color: darkGrip);
@@ -1149,26 +1142,36 @@ namespace Editor
             AddSafeBevelPart(parts, "PistolGrip", new Vector3(0.050f, 0.122f, 0.064f), new Vector3(0f, -0.086f, -0.080f), mat, rot: Quaternion.Euler(17f, 0f, 0f), color: darkGrip);
         }
 
-        private static void BuildRpg7LauncherParts(List<ProBuilderMesh> parts, Material mat)
+        private static void BuildCarlGustafParts(List<ProBuilderMesh> parts, Material mat)
         {
-            var tubeSteel = new Color(0.76f, 0.80f, 0.84f, 1f);
-            var woodHeat = new Color(0.86f, 0.66f, 0.42f, 1f);
-            var darkGrip = new Color(0.50f, 0.53f, 0.56f, 1f);
+            var olive = new Color(0.62f, 0.74f, 0.52f, 1f);
+            var gunmetal = new Color(0.50f, 0.53f, 0.56f, 1f);
+            var steel = new Color(0.78f, 0.82f, 0.86f, 1f);
             var fwdRot = Quaternion.Euler(90f, 0f, 0f);
 
-            parts.Add(MakeCyl("LaunchTubeMain", 12, 0.046f, 0.98f, new Vector3(0f, 0.029f, -0.02f), mat, rot: fwdRot, color: tubeSteel));
-            parts.Add(MakeCyl("MuzzleCollar", 12, 0.056f, 0.050f, new Vector3(0f, 0.029f, 0.445f), mat, rot: fwdRot, color: darkGrip));
-            parts.Add(MakeCyl("VenturiThroat", 12, 0.038f, 0.12f, new Vector3(0f, 0.029f, -0.52f), mat, rot: fwdRot, color: darkGrip));
-            parts.Add(MakeCone("VenturiCone", 0.072f, 0.13f, 12, new Vector3(0f, 0.029f, -0.60f), mat, rot: Quaternion.Euler(-90f, 0f, 0f), color: tubeSteel));
-            parts.Add(MakeCyl("HeatShieldWrap", 10, 0.058f, 0.40f, new Vector3(0f, 0.029f, -0.04f), mat, rot: fwdRot, color: woodHeat));
-            parts.Add(MakeCyl("ShieldClampFront", 10, 0.062f, 0.028f, new Vector3(0f, 0.029f, 0.16f), mat, rot: fwdRot, color: darkGrip));
-            parts.Add(MakeCyl("ShieldClampRear", 10, 0.062f, 0.028f, new Vector3(0f, 0.029f, -0.24f), mat, rot: fwdRot, color: darkGrip));
-            AddSafeBevelPart(parts, "ForwardGrip", new Vector3(0.050f, 0.122f, 0.062f), new Vector3(0f, -0.068f, 0.160f), mat, rot: Quaternion.Euler(-6f, 0f, 0f), color: darkGrip);
-            AddSafeBevelPart(parts, "TriggerGrip", new Vector3(0.052f, 0.126f, 0.066f), new Vector3(0f, -0.072f, -0.040f), mat, rot: Quaternion.Euler(14f, 0f, 0f), color: darkGrip);
-            AddSafeBevelPart(parts, "TriggerBar", new Vector3(0.040f, 0.028f, 0.24f), new Vector3(0f, -0.015f, 0.06f), mat, color: tubeSteel);
-            AddSafeBevelPart(parts, "Pgo7SideMount", new Vector3(0.036f, 0.056f, 0.14f), new Vector3(-0.058f, 0.040f, 0.02f), mat, color: darkGrip);
-            AddSafeBevelPart(parts, "RearIronLeaf", new Vector3(0.028f, 0.034f, 0.024f), new Vector3(0f, 0.092f, 0.12f), mat, color: darkGrip);
-            AddSafeBevelPart(parts, "FrontIronBlade", new Vector3(0.022f, 0.034f, 0.022f), new Vector3(0f, 0.092f, 0.42f), mat, color: darkGrip);
+            parts.Add(MakeCyl("MainTube", 14, 0.056f, 0.96f, new Vector3(0f, 0.029f, 0.00f), mat, rot: fwdRot, color: olive));
+            parts.Add(MakeCyl("MuzzleBand", 14, 0.064f, 0.065f, new Vector3(0f, 0.029f, 0.46f), mat, rot: fwdRot, color: gunmetal));
+            parts.Add(MakeCyl("MidBand", 14, 0.063f, 0.055f, new Vector3(0f, 0.029f, 0.05f), mat, rot: fwdRot, color: gunmetal));
+            parts.Add(MakeCyl("BreechRing", 14, 0.066f, 0.075f, new Vector3(0f, 0.029f, -0.45f), mat, rot: fwdRot, color: gunmetal));
+            parts.Add(MakeCone("VenturiBell", 0.095f, 0.16f, 14, new Vector3(0f, 0.029f, -0.56f), mat, rot: Quaternion.Euler(-90f, 0f, 0f), color: steel));
+            AddSafeBevelPart(parts, "CarryHandleBar", new Vector3(0.036f, 0.026f, 0.24f), new Vector3(0f, 0.102f, 0.04f), mat, color: gunmetal);
+            AddSafeBevelPart(parts, "ShoulderPad", new Vector3(0.088f, 0.042f, 0.22f), new Vector3(0f, -0.038f, -0.22f), mat, color: gunmetal);
+            AddSafeBevelPart(parts, "OpticSidePod", new Vector3(0.044f, 0.062f, 0.16f), new Vector3(-0.072f, 0.042f, 0.08f), mat, color: gunmetal);
+            AddSafeBevelPart(parts, "ForwardGrip", new Vector3(0.050f, 0.122f, 0.062f), new Vector3(0f, -0.074f, 0.175f), mat, rot: Quaternion.Euler(-6f, 0f, 0f), color: gunmetal);
+            AddSafeBevelPart(parts, "TriggerGrip", new Vector3(0.052f, 0.126f, 0.066f), new Vector3(0f, -0.078f, -0.045f), mat, rot: Quaternion.Euler(14f, 0f, 0f), color: gunmetal);
+            AddSafeBevelPart(parts, "TriggerBar", new Vector3(0.040f, 0.028f, 0.25f), new Vector3(0f, -0.022f, 0.065f), mat, color: steel);
+            AddSafeBevelPart(parts, "RearIronLeaf", new Vector3(0.026f, 0.028f, 0.024f), new Vector3(0f, 0.104f, -0.10f), mat, color: gunmetal);
+            AddSafeBevelPart(parts, "FrontIronBlade", new Vector3(0.022f, 0.028f, 0.022f), new Vector3(0f, 0.104f, 0.43f), mat, color: gunmetal);
+        }
+
+        private static void BuildMagCarlGustafHeatParts(List<ProBuilderMesh> parts, Material mat)
+        {
+            var olive = new Color(0.62f, 0.74f, 0.52f, 1f);
+            var coyote = new Color(0.92f, 0.80f, 0.58f, 1f);
+            var fwdRot = Quaternion.Euler(90f, 0f, 0f);
+            parts.Add(MakeCyl("HeatBody", 12, 0.042f, 0.22f, new Vector3(0f, 0f, 0.00f), mat, rot: fwdRot, color: olive));
+            parts.Add(MakeCone("HeatNose", 0.042f, 0.10f, 12, new Vector3(0f, 0f, 0.15f), mat, rot: fwdRot, color: coyote));
+            parts.Add(MakeCyl("DrivingBand", 12, 0.045f, 0.025f, new Vector3(0f, 0f, -0.09f), mat, rot: fwdRot, color: coyote));
         }
 
         private static void BuildAn94Parts(List<ProBuilderMesh> parts, Material mat)
@@ -1205,8 +1208,8 @@ namespace Editor
             AddSafeBevelPart(parts, "TopRail", new Vector3(0.044f, 0.014f, 0.50f), new Vector3(0f, 0.074f, 0.17f), mat, color: steel);
             AddSafeBevelPart(parts, "RearFlipIron", new Vector3(0.032f, 0.026f, 0.026f), new Vector3(0f, 0.094f, -0.04f), mat, color: darkTrim);
             AddSafeBevelPart(parts, "FrontFlipIron", new Vector3(0.028f, 0.026f, 0.024f), new Vector3(0f, 0.094f, 0.36f), mat, color: darkTrim);
-            AddSafeBevelPart(parts, "OspreySuppressor", new Vector3(0.048f, 0.062f, 0.18f), new Vector3(0f, 0.022f, 0.51f), mat, color: darkTrim);
-            parts.Add(MakeCyl("VertForegrip", 8, 0.025f, 0.110f, new Vector3(0f, -0.055f, 0.254f), mat, color: darkTrim));
+            parts.Add(MakeCyl("VectorStubBarrel", 10, 0.020f, 0.14f, new Vector3(0f, 0.026f, 0.46f), mat, rot: fwdRot, color: steel));
+            parts.Add(MakeCyl("ThreadProtector", 8, 0.025f, 0.032f, new Vector3(0f, 0.026f, 0.53f), mat, rot: fwdRot, color: darkTrim));
             AddSafeBevelPart(parts, "StockStrutTop", new Vector3(0.044f, 0.032f, 0.26f), new Vector3(0f, 0.028f, -0.22f), mat, color: darkTrim);
             AddSafeBevelPart(parts, "StockStrutBot", new Vector3(0.040f, 0.028f, 0.22f), new Vector3(0f, -0.058f, -0.23f), mat, rot: Quaternion.Euler(14f, 0f, 0f), color: darkTrim);
             AddSafeBevelPart(parts, "StockButtPad", new Vector3(0.058f, 0.138f, 0.046f), new Vector3(0f, -0.020f, -0.35f), mat, color: coyote);
@@ -1473,12 +1476,12 @@ namespace Editor
         private static void BuildMission1TwinPierDeck(Transform floorRoot, Transform envRoot, SceneSetupBuilder.ArenaMaterialPack mats)
         {
             // H-Shaped Twin Harbor Piers leaving an open water channel in the middle (-10..+10, z -5..+13)
-            AddDeckSlab(floorRoot, "SouthApronDeck", new Vector3(0f, -0.2f, -33f), new Vector3(48f, 0.4f, 38f), mats.Floor);
+            AddDeckSlab(floorRoot, "SouthApronDeck", new Vector3(0f, -0.2f, -32f), new Vector3(48f, 0.4f, 40f), mats.Floor);
             AddDeckSlab(floorRoot, "PierYSplitDeck", new Vector3(0f, -0.2f, -10f), new Vector3(76f, 0.4f, 10f), mats.Floor);
             AddDeckSlab(floorRoot, "WestFuelPierDeck", new Vector3(-24f, -0.2f, 10f), new Vector3(28f, 0.4f, 32f), mats.Floor);
             AddDeckSlab(floorRoot, "EastRadarPierDeck", new Vector3(24f, -0.2f, 10f), new Vector3(28f, 0.4f, 32f), mats.Floor);
             AddDeckSlab(floorRoot, "CrossPierBridgeDeck", new Vector3(0f, -0.2f, 19f), new Vector3(24f, 0.4f, 12f), mats.Road);
-            AddDeckSlab(floorRoot, "NorthQuayDeck", new Vector3(0f, -0.2f, 39f), new Vector3(56f, 0.4f, 30f), mats.Floor);
+            AddDeckSlab(floorRoot, "NorthQuayDeck", new Vector3(0f, -0.2f, 38f), new Vector3(56f, 0.4f, 32f), mats.Floor);
 
             // Roadway stripe down South Apron + Bridge curb + Offshore Barges
             var roadParts = new List<ProBuilderMesh>
@@ -1509,7 +1512,7 @@ namespace Editor
         private static void BuildMission2CanyonRailDeck(Transform floorRoot, Transform envRoot, SceneSetupBuilder.ArenaMaterialPack mats)
         {
             // S-Curve Canyon Floor + Twin Flanking Pockets
-            AddDeckSlab(floorRoot, "SWCanyonEntryDeck", new Vector3(-14f, -0.2f, -37f), new Vector3(38f, 0.4f, 34f), mats.Floor);
+            AddDeckSlab(floorRoot, "SWCanyonEntryDeck", new Vector3(-14f, -0.2f, -36f), new Vector3(38f, 0.4f, 36f), mats.Floor);
             AddDeckSlab(floorRoot, "CentralRailYardDeck", new Vector3(0f, -0.2f, 6f), new Vector3(44f, 0.4f, 56f), mats.Floor);
             AddDeckSlab(floorRoot, "WestSwitchPocketDeck", new Vector3(-30f, -0.2f, 4f), new Vector3(22f, 0.4f, 28f), mats.Floor);
             AddDeckSlab(floorRoot, "EastSwitchPocketDeck", new Vector3(30f, -0.2f, 0f), new Vector3(22f, 0.4f, 28f), mats.Floor);
@@ -1552,9 +1555,9 @@ namespace Editor
         private static void BuildMission4SummitDeck(Transform floorRoot, Transform envRoot, SceneSetupBuilder.ArenaMaterialPack mats)
         {
             // Alpine Bridge + Wide Octagonal Citadel Plateau + North Helipad
-            AddDeckSlab(floorRoot, "SouthAlpineBridgeDeck", new Vector3(0f, -0.2f, -40f), new Vector3(20f, 0.4f, 28f), mats.Road);
+            AddDeckSlab(floorRoot, "SouthAlpineBridgeDeck", new Vector3(0f, -0.2f, -39f), new Vector3(20f, 0.4f, 30f), mats.Road);
             AddDeckSlab(floorRoot, "CitadelOctagonPlaza", new Vector3(0f, -0.2f, 0f), new Vector3(80f, 0.4f, 54f), mats.Floor);
-            AddDeckSlab(floorRoot, "NorthSummitHelipadDeck", new Vector3(0f, -0.2f, 40f), new Vector3(44f, 0.4f, 28f), mats.Floor);
+            AddDeckSlab(floorRoot, "NorthSummitHelipadDeck", new Vector3(0f, -0.2f, 39f), new Vector3(44f, 0.4f, 30f), mats.Floor);
 
             var plazaRing = new List<ProBuilderMesh>
             {
@@ -1571,16 +1574,16 @@ namespace Editor
         private static void BuildMission5AegisCitadelDeck(Transform floorRoot, Transform envRoot, SceneSetupBuilder.ArenaMaterialPack mats)
         {
             // South Gatehouse + Main AEON Citadel Courtyard (Archive West / SATCOM East) + North Vault & Helipad
-            AddDeckSlab(floorRoot, "SouthGatehouseDeck", new Vector3(0f, -0.2f, -37f), new Vector3(34f, 0.4f, 30f), mats.Road);
-            AddDeckSlab(floorRoot, "MainCitadelCourtyardDeck", new Vector3(0f, -0.2f, 2f), new Vector3(84f, 0.4f, 44f), mats.Floor);
-            AddDeckSlab(floorRoot, "NorthAeonVaultDeck", new Vector3(0f, -0.2f, 40f), new Vector3(48f, 0.4f, 32f), mats.Floor);
+            AddDeckSlab(floorRoot, "SouthGatehouseDeck", new Vector3(0f, -0.2f, -35.5f), new Vector3(34f, 0.4f, 35f), mats.Road);
+            AddDeckSlab(floorRoot, "MainCitadelCourtyardDeck", new Vector3(0f, -0.2f, 2f), new Vector3(84f, 0.4f, 46f), mats.Floor);
+            AddDeckSlab(floorRoot, "NorthAeonVaultDeck", new Vector3(0f, -0.2f, 39.5f), new Vector3(48f, 0.4f, 35f), mats.Floor);
 
             var floorConduits = new List<ProBuilderMesh>
             {
-                MakeBeveledCube("AeonPromenadeAxis", new Vector3(5.4f, 0.025f, 94f), new Vector3(0f, 0.014f, 2f), mats.Trim, 0.005f),
-                MakeBeveledCube("CourtyardCrossW", new Vector3(26f, 0.028f, 0.55f), new Vector3(-20f, 0.016f, 2f), mats.HeliosGlow, 0f),
-                MakeBeveledCube("CourtyardCrossE", new Vector3(26f, 0.028f, 0.55f), new Vector3(20f, 0.016f, 2f), mats.Accent, 0f),
-                MakeBeveledCube("VaultWarningN", new Vector3(24f, 0.028f, 0.45f), new Vector3(0f, 0.016f, 33f), mats.Accent, 0f),
+                MakeBeveledCube("AeonPromenadeAxis", new Vector3(5.4f, 0.016f, 94f), new Vector3(0f, 0.008f, 2f), mats.Trim, 0.003f),
+                MakeBeveledCube("CourtyardCrossW", new Vector3(26f, 0.016f, 0.55f), new Vector3(-20f, 0.008f, 2f), mats.HeliosGlow, 0f),
+                MakeBeveledCube("CourtyardCrossE", new Vector3(26f, 0.016f, 0.55f), new Vector3(20f, 0.008f, 2f), mats.Accent, 0f),
+                MakeBeveledCube("VaultWarningN", new Vector3(24f, 0.016f, 0.45f), new Vector3(0f, 0.008f, 33f), mats.Accent, 0f),
             };
             MergeParts(floorConduits, "AeonFloorConduits_PB", envRoot, castShadows: false, smoothingAngle: DefaultSmoothAngle);
         }
@@ -1700,16 +1703,16 @@ namespace Editor
             pad.transform.position = centerPos;
 
             var col = pad.AddComponent<BoxCollider>();
-            col.size = new Vector3(11f, 0.12f, 11f);
-            col.center = new Vector3(0f, 0.06f, 0f);
+            col.size = new Vector3(11f, 0.024f, 11f);
+            col.center = new Vector3(0f, 0.012f, 0f);
 
             var parts = new List<ProBuilderMesh>
             {
-                MakeBeveledCube("LiftPlate", new Vector3(11f, 0.12f, 11f), new Vector3(0f, 0.06f, 0f), mats.Trim, 0.03f),
-                MakeBeveledCube("LiftStripeN", new Vector3(9.8f, 0.03f, 0.4f), new Vector3(0f, 0.12f, 4.8f), mats.Accent, 0f),
-                MakeBeveledCube("LiftStripeS", new Vector3(9.8f, 0.03f, 0.4f), new Vector3(0f, 0.12f, -4.8f), mats.Accent, 0f),
-                MakeBeveledCube("LiftStripeW", new Vector3(0.4f, 0.03f, 9.8f), new Vector3(-4.8f, 0.12f, 0f), mats.Accent, 0f),
-                MakeBeveledCube("LiftStripeE", new Vector3(0.4f, 0.03f, 9.8f), new Vector3(4.8f, 0.12f, 0f), mats.Accent, 0f),
+                MakeBeveledCube("LiftPlate", new Vector3(11f, 0.024f, 11f), new Vector3(0f, 0.012f, 0f), mats.Trim, 0.006f),
+                MakeBeveledCube("LiftStripeN", new Vector3(9.8f, 0.008f, 0.4f), new Vector3(0f, 0.024f, 4.8f), mats.Accent, 0f),
+                MakeBeveledCube("LiftStripeS", new Vector3(9.8f, 0.008f, 0.4f), new Vector3(0f, 0.024f, -4.8f), mats.Accent, 0f),
+                MakeBeveledCube("LiftStripeW", new Vector3(0.4f, 0.008f, 9.8f), new Vector3(-4.8f, 0.024f, 0f), mats.Accent, 0f),
+                MakeBeveledCube("LiftStripeE", new Vector3(0.4f, 0.008f, 9.8f), new Vector3(4.8f, 0.024f, 0f), mats.Accent, 0f),
                 MakeCyl("LiftPostNW", 8, 0.25f, 2.8f, new Vector3(-5.2f, 1.4f, 5.2f), mats.FuelSteel),
                 MakeCyl("LiftPostNE", 8, 0.25f, 2.8f, new Vector3(5.2f, 1.4f, 5.2f), mats.FuelSteel),
             };
@@ -2319,25 +2322,25 @@ namespace Editor
             pad.transform.SetParent(parent, false);
             pad.transform.position = centerPos;
 
-            // Low beveled landing pad deck (0.10m step <= CharacterController 0.25m stepOffset, walkable smoothly)
+            // Flush-inlaid landing pad deck (0.024m top <= floor rings at 0.036m+, never buries decals)
             var col = pad.AddComponent<BoxCollider>();
-            col.size = new Vector3(15f, 0.10f, 15f);
-            col.center = new Vector3(0f, 0.05f, 0f);
+            col.size = new Vector3(15f, 0.024f, 15f);
+            col.center = new Vector3(0f, 0.012f, 0f);
 
             var parts = new List<ProBuilderMesh>
             {
-                MakeBeveledCube("PadDeck", new Vector3(15f, 0.10f, 15f), new Vector3(0f, 0.05f, 0f), matPadDark, 0.03f),
-                MakePrism("RampS", new Vector3(7.5f, 0.10f, 1.4f), new Vector3(0f, 0.05f, -8.15f), matWalls, rot: Quaternion.Euler(0f, 180f, 0f)),
-                MakePrism("RampN", new Vector3(7.5f, 0.10f, 1.4f), new Vector3(0f, 0.05f, 8.15f), matWalls, rot: Quaternion.Euler(0f, 0f, 0f)),
-                MakePrism("RampW", new Vector3(7.5f, 0.10f, 1.4f), new Vector3(-8.15f, 0.05f, 0f), matWalls, rot: Quaternion.Euler(0f, 90f, 0f)),
-                MakePrism("RampE", new Vector3(7.5f, 0.10f, 1.4f), new Vector3(8.15f, 0.05f, 0f), matWalls, rot: Quaternion.Euler(0f, -90f, 0f)),
-                MakeBeveledCube("H_LeftLeg", new Vector3(0.95f, 0.02f, 6.2f), new Vector3(-2.1f, 0.105f, 0f), matYellow, 0f),
-                MakeBeveledCube("H_RightLeg", new Vector3(0.95f, 0.02f, 6.2f), new Vector3(2.1f, 0.105f, 0f), matYellow, 0f),
-                MakeBeveledCube("H_CrossBar", new Vector3(4.2f, 0.02f, 1.0f), new Vector3(0f, 0.105f, 0f), matYellow, 0f),
-                MakeBeveledCube("Border_N", new Vector3(13.6f, 0.02f, 0.45f), new Vector3(0f, 0.105f, 6.8f), matYellow, 0f),
-                MakeBeveledCube("Border_S", new Vector3(13.6f, 0.02f, 0.45f), new Vector3(0f, 0.105f, -6.8f), matYellow, 0f),
-                MakeBeveledCube("Border_W", new Vector3(0.45f, 0.02f, 13.6f), new Vector3(-6.8f, 0.105f, 0f), matYellow, 0f),
-                MakeBeveledCube("Border_E", new Vector3(0.45f, 0.02f, 13.6f), new Vector3(6.8f, 0.105f, 0f), matYellow, 0f),
+                MakeBeveledCube("PadDeck", new Vector3(15f, 0.024f, 15f), new Vector3(0f, 0.012f, 0f), matPadDark, 0.006f),
+                MakePrism("RampS", new Vector3(7.5f, 0.024f, 1.4f), new Vector3(0f, 0.012f, -8.15f), matWalls, rot: Quaternion.Euler(0f, 180f, 0f)),
+                MakePrism("RampN", new Vector3(7.5f, 0.024f, 1.4f), new Vector3(0f, 0.012f, 8.15f), matWalls, rot: Quaternion.Euler(0f, 0f, 0f)),
+                MakePrism("RampW", new Vector3(7.5f, 0.024f, 1.4f), new Vector3(-8.15f, 0.012f, 0f), matWalls, rot: Quaternion.Euler(0f, 90f, 0f)),
+                MakePrism("RampE", new Vector3(7.5f, 0.024f, 1.4f), new Vector3(8.15f, 0.012f, 0f), matWalls, rot: Quaternion.Euler(0f, -90f, 0f)),
+                MakeBeveledCube("H_LeftLeg", new Vector3(0.95f, 0.008f, 6.2f), new Vector3(-2.1f, 0.024f, 0f), matYellow, 0f),
+                MakeBeveledCube("H_RightLeg", new Vector3(0.95f, 0.008f, 6.2f), new Vector3(2.1f, 0.024f, 0f), matYellow, 0f),
+                MakeBeveledCube("H_CrossBar", new Vector3(4.2f, 0.008f, 1.0f), new Vector3(0f, 0.024f, 0f), matYellow, 0f),
+                MakeBeveledCube("Border_N", new Vector3(13.6f, 0.008f, 0.45f), new Vector3(0f, 0.024f, 6.8f), matYellow, 0f),
+                MakeBeveledCube("Border_S", new Vector3(13.6f, 0.008f, 0.45f), new Vector3(0f, 0.024f, -6.8f), matYellow, 0f),
+                MakeBeveledCube("Border_W", new Vector3(0.45f, 0.008f, 13.6f), new Vector3(-6.8f, 0.024f, 0f), matYellow, 0f),
+                MakeBeveledCube("Border_E", new Vector3(0.45f, 0.008f, 13.6f), new Vector3(6.8f, 0.024f, 0f), matYellow, 0f),
             };
 
             foreach (var sx in new[] { -7.0f, 7.0f })

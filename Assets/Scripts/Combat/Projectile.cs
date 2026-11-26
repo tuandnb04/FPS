@@ -779,7 +779,7 @@ namespace Combat
                                 }
 
                                 var wasDead = enemy.IsDead;
-                                enemy.ApplyDamage(p.Damage, hit.point, shotForward, p.IsCrit);
+                                enemy.ApplyDamage(p.Damage, hit.point, shotForward, p.IsCrit, isExplosive: false, isArmorPiercing: p.RemainingPierces > 0);
                                 var killed = !wasDead && enemy.IsDead;
                                 FeelManager.Instance?.TriggerHitmarker(killed);
                                 if (killed)

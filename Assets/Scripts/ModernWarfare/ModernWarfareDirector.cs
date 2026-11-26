@@ -36,6 +36,10 @@ namespace ModernWarfare
         private float _staticFireTime;
         private float _counterBatteryCooldown;
         private bool _campaignSystemsActive;
+        private int _activeMissionIndex = 1;
+        private bool _dronesEnabled = true;
+        private float _fpvCadence = 18f;
+        private float _dropperCadence = 26f;
 
         public static ModernWarfareDirector EnsureInstance()
         {
@@ -171,17 +175,98 @@ namespace ModernWarfare
             _campaignSystemsActive = !ShootingRangeController.IsShootingRangeActive;
             if (!_campaignSystemsActive) return;
 
-            // Keep center spawn corridor (x in [-4, 4], z in [-44, -22]) completely clear
-            SpawnTrench(new Vector3(-10f, 0f, -22f), 0f);
-            SpawnAmmoCrate(new Vector3(-10f, 0f, -22f));
-            SpawnAmmoCrate(new Vector3(-12f, 0f, 18f));
-            SpawnEwJammer(new Vector3(12f, 0f, -4f));
-            SpawnArmoredVehicle(new Vector3(0f, 0f, 14f));
+            _activeMissionIndex = Mathf.Clamp(missionIndex, 1, StoryDirector.CampaignMissionCount);
+            _dronesEnabled = _activeMissionIndex != 3;
 
-            SpawnMine(new Vector3(-14f, 0f, -12f), MineKind.AntiPersonnelTripwire);
-            SpawnMine(new Vector3(14f, 0f, -15f), MineKind.AntiPersonnelTripwire);
-            SpawnMine(new Vector3(9f, 0f, 6f), MineKind.AntiPersonnelTripwire);
-            SpawnMine(new Vector3(-6f, 0f, 14f), MineKind.AntiTank);
+            switch (_activeMissionIndex)
+            {
+                case 1: // Act I: Night Stealth Pier & EW Sabotage
+                    _fpvCadence = 20f;
+                    _dropperCadence = 30f;
+                    SpawnTrench(new Vector3(-10f, 0f, -22f), 0f);
+                    SpawnAmmoCrate(new Vector3(-10f, 0f, -22f));
+                    SpawnAmmoCrate(new Vector3(-12f, 0f, 18f));
+                    SpawnEwJammer(new Vector3(24f, 0f, 4f), 13.5f);
+                    SpawnEwJammer(new Vector3(-24f, 0f, 10f), 13.5f);
+                    SpawnArmoredVehicle(new Vector3(0f, 0f, 14f));
+                    SpawnMine(new Vector3(-14f, 0f, -12f), MineKind.AntiPersonnelTripwire);
+                    SpawnMine(new Vector3(14f, 0f, -15f), MineKind.AntiPersonnelTripwire);
+                    SpawnMine(new Vector3(9f, 0f, 6f), MineKind.AntiPersonnelTripwire);
+                    SpawnMine(new Vector3(-6f, 0f, 14f), MineKind.AntiTank);
+                    break;
+
+                case 2: // Act II: Mechanized Trench Line & Armor Assault
+                    _fpvCadence = 11f;
+                    _dropperCadence = 17f;
+                    SpawnTrench(new Vector3(-14f, 0f, -26f), 0f);
+                    SpawnTrench(new Vector3(-12f, 0f, 4f), 0f);
+                    SpawnTrench(new Vector3(12f, 0f, 4f), 0f);
+                    SpawnAmmoCrate(new Vector3(-14f, 0f, -26f));
+                    SpawnAmmoCrate(new Vector3(-12f, 0f, 4f));
+                    SpawnAmmoCrate(new Vector3(12f, 0f, 18f));
+                    SpawnEwJammer(new Vector3(14f, 0f, -4f));
+                    SpawnArmoredVehicle(new Vector3(-10f, 0f, 14f));
+                    SpawnArmoredVehicle(new Vector3(11f, 0f, 18f));
+                    SpawnMine(new Vector3(-12f, 0f, -12f), MineKind.AntiTank);
+                    SpawnMine(new Vector3(10f, 0f, -10f), MineKind.AntiTank);
+                    SpawnMine(new Vector3(0f, 0f, 10f), MineKind.AntiTank);
+                    SpawnMine(new Vector3(-18f, 0f, 0f), MineKind.AntiPersonnelTripwire);
+                    SpawnMine(new Vector3(18f, 0f, 0f), MineKind.AntiPersonnelTripwire);
+                    break;
+
+                case 3: // Act III: Subterranean CQB Bunker & Minefield (0 BTRs, 0 Drones)
+                    _dronesEnabled = false;
+                    SpawnTrench(new Vector3(-8f, 0f, -22f), 0f);
+                    SpawnAmmoCrate(new Vector3(-8f, 0f, -22f));
+                    SpawnAmmoCrate(new Vector3(12f, 0f, 14f));
+                    SpawnEwJammer(new Vector3(-22f, 0f, -4f));
+                    SpawnEwJammer(new Vector3(22f, 0f, -4f));
+                    SpawnMine(new Vector3(-12f, 0f, -16f), MineKind.AntiPersonnelTripwire);
+                    SpawnMine(new Vector3(12f, 0f, -16f), MineKind.AntiPersonnelTripwire);
+                    SpawnMine(new Vector3(-16f, 0f, -6f), MineKind.AntiPersonnelTripwire);
+                    SpawnMine(new Vector3(16f, 0f, -6f), MineKind.AntiPersonnelTripwire);
+                    SpawnMine(new Vector3(-24f, 0f, 4f), MineKind.AntiPersonnelTripwire);
+                    SpawnMine(new Vector3(24f, 0f, 4f), MineKind.AntiPersonnelTripwire);
+                    SpawnMine(new Vector3(-8f, 0f, 10f), MineKind.AntiPersonnelTripwire);
+                    SpawnMine(new Vector3(8f, 0f, 10f), MineKind.AntiPersonnelTripwire);
+                    break;
+
+                case 4: // Act IV: Alpine Sniper Ridge & Drone Hunt
+                    _fpvCadence = 11.5f;
+                    _dropperCadence = 16f;
+                    SpawnTrench(new Vector3(-12f, 0f, -14f), 0f);
+                    SpawnTrench(new Vector3(12f, 0f, -14f), 0f);
+                    SpawnAmmoCrate(new Vector3(-12f, 0f, -14f));
+                    SpawnAmmoCrate(new Vector3(12f, 0f, 16f));
+                    SpawnEwJammer(new Vector3(-20f, 0f, 2f));
+                    SpawnEwJammer(new Vector3(20f, 0f, 2f));
+                    SpawnArmoredVehicle(new Vector3(0f, 0f, 12f));
+                    SpawnMine(new Vector3(-16f, 0f, -4f), MineKind.AntiPersonnelTripwire);
+                    SpawnMine(new Vector3(16f, 0f, -4f), MineKind.AntiPersonnelTripwire);
+                    SpawnMine(new Vector3(-8f, 0f, 14f), MineKind.AntiTank);
+                    SpawnMine(new Vector3(8f, 0f, 14f), MineKind.AntiTank);
+                    break;
+
+                default: // Act V: Combined-Arms Blacksite Siege
+                    _fpvCadence = 13f;
+                    _dropperCadence = 20f;
+                    SpawnTrench(new Vector3(-11f, 0f, -22f), 0f);
+                    SpawnTrench(new Vector3(11f, 0f, 8f), 0f);
+                    SpawnAmmoCrate(new Vector3(-11f, 0f, -22f));
+                    SpawnAmmoCrate(new Vector3(11f, 0f, 8f));
+                    SpawnAmmoCrate(new Vector3(0f, 0f, 24f));
+                    SpawnEwJammer(new Vector3(-16f, 0f, -2f));
+                    SpawnEwJammer(new Vector3(16f, 0f, -2f));
+                    SpawnArmoredVehicle(new Vector3(-9f, 0f, 14f));
+                    SpawnArmoredVehicle(new Vector3(9f, 0f, 14f));
+                    SpawnMine(new Vector3(-14f, 0f, -12f), MineKind.AntiPersonnelTripwire);
+                    SpawnMine(new Vector3(14f, 0f, -12f), MineKind.AntiPersonnelTripwire);
+                    SpawnMine(new Vector3(-18f, 0f, 6f), MineKind.AntiPersonnelTripwire);
+                    SpawnMine(new Vector3(18f, 0f, 6f), MineKind.AntiPersonnelTripwire);
+                    SpawnMine(new Vector3(-6f, 0f, 16f), MineKind.AntiTank);
+                    SpawnMine(new Vector3(6f, 0f, 16f), MineKind.AntiTank);
+                    break;
+            }
         }
 
         private static void AttachDestructibleCoversToSceneProps()
@@ -223,12 +308,12 @@ namespace ModernWarfare
             return drone;
         }
 
-        public EwJammerNode SpawnEwJammer(Vector3 pos)
+        public EwJammerNode SpawnEwJammer(Vector3 pos, float jamRadius = 16f)
         {
             var go = new GameObject("EwJammerNode");
             _missionSpawnedObjects.Add(go);
             var jammer = go.AddComponent<EwJammerNode>();
-            jammer.Initialize(pos);
+            jammer.Initialize(pos, jamRadius);
             return jammer;
         }
 
@@ -330,6 +415,8 @@ namespace ModernWarfare
             var player = PlayerController.Instance;
             if (player == null || player.IsDead) return;
 
+            if (!_dronesEnabled) return;
+
             var fpvCount = 0;
             var dropperCount = 0;
             for (var i = 0; i < ActiveDrones.Count; i++)
@@ -343,7 +430,7 @@ namespace ModernWarfare
             _fpvSpawnTimer -= dt;
             if (_fpvSpawnTimer <= 0f && fpvCount < 2)
             {
-                _fpvSpawnTimer = 18f;
+                _fpvSpawnTimer = _fpvCadence;
                 var angle = Random.Range(0f, 360f) * Mathf.Deg2Rad;
                 var spawnPos = player.transform.position + new Vector3(Mathf.Cos(angle) * 22f, 0f, Mathf.Sin(angle) * 22f);
                 SpawnDrone(spawnPos, DroneKind.EnemyFpvKamikaze);
@@ -352,7 +439,7 @@ namespace ModernWarfare
             _dropperSpawnTimer -= dt;
             if (_dropperSpawnTimer <= 0f && dropperCount < 1)
             {
-                _dropperSpawnTimer = 26f;
+                _dropperSpawnTimer = _dropperCadence;
                 var angle = Random.Range(0f, 360f) * Mathf.Deg2Rad;
                 var spawnPos = player.transform.position + new Vector3(Mathf.Cos(angle) * 24f, 0f, Mathf.Sin(angle) * 24f);
                 SpawnDrone(spawnPos, DroneKind.EnemyGrenadeDropper);

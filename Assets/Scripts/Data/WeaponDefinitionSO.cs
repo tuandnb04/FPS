@@ -11,7 +11,7 @@ namespace Data
     {
         [Header("Identity")]
         public int weaponId;
-        public WeaponType weaponType = WeaponType.PulseRifle;
+        public WeaponType weaponType = WeaponType.M4A1;
         public string displayName = "M4A1 Carbine";
         public string caliberLabel = "5.56x45 NATO";
         public ReloadStyle reloadStyle = ReloadStyle.DetachableBoxMag;

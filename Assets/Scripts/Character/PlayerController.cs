@@ -71,6 +71,7 @@ namespace Character
 
         private float _blastRadiusMult = 1f;
         private float _blastDamageMult = 1f;
+        private float _tacCooldownMult = 1f;
         private MaterialPropertyBlock _mpb;
         private UnityEngine.Camera _mainCamera;
         private UnityEngine.Pool.ObjectPool<GameObject> _fragGrenadePool;
@@ -364,16 +365,46 @@ namespace Character
             }
         }
 
+        private static void GetRigBonuses(int rigKit, out float hpBonus, out float armorBase, out float speedMult, out float blastBonus, out float tacCooldownMult)
+        {
+            switch (Mathf.Clamp(rigKit, 0, 2))
+            {
+                case 1: // Recon EW / Drone Rig
+                    hpBonus = 0f;
+                    armorBase = 40f;
+                    speedMult = 1.08f;
+                    blastBonus = 0f;
+                    tacCooldownMult = 0.75f;
+                    break;
+                case 2: // Heavy Ballistic Rig
+                    hpBonus = 15f;
+                    armorBase = 80f;
+                    speedMult = 0.94f;
+                    blastBonus = 0f;
+                    tacCooldownMult = 1.00f;
+                    break;
+                default: // 0: Assault Breacher Rig
+                    hpBonus = 0f;
+                    armorBase = 50f;
+                    speedMult = 1.00f;
+                    blastBonus = 0.15f;
+                    tacCooldownMult = 1.00f;
+                    break;
+            }
+        }
+
         public void ApplySaveLoadout()
         {
             var save = SaveManager.EnsureInstance();
             var d = save.Data;
 
-            MaxHp = baseMaxHp + d.armorRank * 20f;
+            GetRigBonuses(d.rigKit, out var rigHpBonus, out _, out _, out _, out _);
+            MaxHp = baseMaxHp + rigHpBonus + d.armorRank * 20f;
             CurrentHp = Mathf.Min(CurrentHp > 0f ? CurrentHp : MaxHp, MaxHp);
 
             if (weaponController != null)
             {
+                weaponController.ApplyGunsmithLoadout(d.muzzleMod, d.underbarrelMod, d.magazineMod, d.opticMod, d.ammoMod);
                 weaponController.EquipWeapon((WeaponType)Mathf.Clamp(d.selectedWeapon, 0, SaveManager.WeaponCount - 1));
             }
             RecalculateDerivedStats();
@@ -386,21 +417,24 @@ namespace Character
             var save = SaveManager.EnsureInstance();
             var d = save.Data;
 
-            MaxArmor = 50f + d.armorRank * 15f;
+            GetRigBonuses(d.rigKit, out _, out var rigArmorBase, out var rigSpeedMult, out var rigBlastBonus, out var tacCooldownMult);
+            _tacCooldownMult = tacCooldownMult;
+
+            MaxArmor = rigArmorBase + d.armorRank * 15f;
             CurrentArmor = Mathf.Min(CurrentArmor, MaxArmor);
 
             var weaponSpeedMult = weaponController != null ? weaponController.MoveSpeedMultiplier : 1f;
-            _currentMoveSpeed = (baseMoveSpeed + d.thrusterRank * 0.35f) * weaponSpeedMult;
+            _currentMoveSpeed = (baseMoveSpeed + d.thrusterRank * 0.35f) * rigSpeedMult * weaponSpeedMult;
             var permCooldownMult = Mathf.Max(0.55f, 1f - d.thrusterRank * 0.08f);
             _currentDashCooldown = Mathf.Max(0.45f, baseDashCooldown * permCooldownMult);
 
-            PickupMagnetBonus = d.greedRank * 0.35f;
-            CreditMultiplier = 1f + d.greedRank * 0.18f;
+            PickupMagnetBonus = 0f;
+            CreditMultiplier = 1f;
 
             var permDmgMult = 1f + d.firepowerRank * 0.12f;
             var magCapMult = 1f + d.firepowerRank * 0.08f;
-            _blastRadiusMult = 1f + d.firepowerRank * 0.06f;
-            _blastDamageMult = 1f + d.firepowerRank * 0.08f;
+            _blastRadiusMult = 1f + rigBlastBonus + d.firepowerRank * 0.06f;
+            _blastDamageMult = 1f + rigBlastBonus + d.firepowerRank * 0.08f;
 
             weaponController?.SetStatModifiers(permDmgMult, permCooldownMult, magCapMult, _blastRadiusMult);
         }
@@ -616,6 +650,12 @@ namespace Character
             if (characterController != null && characterController.enabled)
             {
                 characterController.Move((horizontalVelocity + Vector3.down * 6f) * dt);
+                if (transform.position.y < -0.25f)
+                {
+                    characterController.enabled = false;
+                    transform.position = new Vector3(transform.position.x, 0.05f, transform.position.z);
+                    characterController.enabled = true;
+                }
                 if (EnemySpawner.Instance != null)
                 {
                     var clamped = EnemySpawner.Instance.ClampPositionToUnlockedSectors(transform.position);
@@ -685,9 +725,30 @@ namespace Character
             weaponController?.SyncActiveMuzzle();
         }
 
+        public bool TryQuickSwapPrimarySecondary()
+        {
+            if (IsDead || weaponController == null) return false;
+            var save = SaveManager.EnsureInstance();
+            var primary = Mathf.Clamp(save.Data.selectedWeapon, 0, SaveManager.WeaponCount - 1);
+            var secondary = Mathf.Clamp(save.Data.secondaryWeapon, 0, SaveManager.WeaponCount - 1);
+            if (primary == secondary) return false;
+            var next = (int)weaponController.CurrentWeapon == primary ? secondary : primary;
+            weaponController.EquipWeapon((WeaponType)next);
+            RecalculateDerivedStats();
+            AudioManager.Instance?.PlayUIClick();
+            UIManager.Instance?.RefreshWeaponBar();
+            FeelManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 1.4f, $"SWAP -> {UIManager.GetWeaponDisplayName(next)}", Palette.Accent);
+            return true;
+        }
+
         private void CheckWeaponHotkeys()
         {
             if (Keyboard.current == null) return;
+            if (Keyboard.current.tabKey.wasPressedThisFrame)
+            {
+                TryQuickSwapPrimarySecondary();
+                return;
+            }
             if (Keyboard.current.digit1Key.wasPressedThisFrame) TrySwitchWeapon(0);
             else if (Keyboard.current.digit2Key.wasPressedThisFrame) TrySwitchWeapon(1);
             else if (Keyboard.current.digit3Key.wasPressedThisFrame) TrySwitchWeapon(2);
@@ -695,9 +756,6 @@ namespace Character
             else if (Keyboard.current.digit5Key.wasPressedThisFrame) TrySwitchWeapon(4);
             else if (Keyboard.current.digit6Key.wasPressedThisFrame) TrySwitchWeapon(5);
             else if (Keyboard.current.digit7Key.wasPressedThisFrame) TrySwitchWeapon(6);
-            else if (Keyboard.current.digit8Key.wasPressedThisFrame) TrySwitchWeapon(7);
-            else if (Keyboard.current.digit9Key.wasPressedThisFrame) TrySwitchWeapon(8);
-            else if (Keyboard.current.digit0Key.wasPressedThisFrame) TrySwitchWeapon(9);
         }
 
         private Vector3 ComputeAimDirectionToWorldTarget(Vector3 worldTarget, Transform muzzleTf)
@@ -845,7 +903,7 @@ namespace Character
             if (IsDead || EwJammerCooldownRemaining > 0f) return false;
             if (GameManager.Instance != null && GameManager.Instance.CurrentState != GameState.Playing) return false;
 
-            EwJammerCooldownRemaining = 10f;
+            EwJammerCooldownRemaining = 10f * _tacCooldownMult;
             var center = transform.position;
             VFXManager.Instance?.SpawnShockwaveRing(center, 30f, Palette.M3HeliosCoreCyan);
             AudioManager.Instance?.PlayEwJamPulse();
@@ -881,7 +939,7 @@ namespace Character
                 return false;
             }
 
-            FriendlyDroneCooldownRemaining = 16f;
+            FriendlyDroneCooldownRemaining = 16f * _tacCooldownMult;
             ModernWarfareDirector.EnsureInstance().SpawnDrone(transform.position + Vector3.up * 2.5f, DroneKind.FriendlyReconStrike);
             AudioManager.Instance?.PlayFpvBuzz(0.24f);
             FeelManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 1.5f, "RECON/STRIKE FPV LAUNCHED", Palette.M3HeliosCoreCyan);
@@ -1177,21 +1235,37 @@ namespace Character
             _timeSinceLastDamage = 10f;
             IsRegeneratingHealth = false;
             StopBleeding();
-            FragGrenades = 3;
-            SmokeGrenades = 3;
+            var save = SaveManager.EnsureInstance();
+            switch (Mathf.Clamp(save.Data.rigKit, 0, 2))
+            {
+                case 1:
+                    FragGrenades = 2;
+                    SmokeGrenades = 4;
+                    TraumaKits = 2;
+                    break;
+                case 2:
+                    FragGrenades = 2;
+                    SmokeGrenades = 2;
+                    TraumaKits = 3;
+                    break;
+                default:
+                    FragGrenades = 3;
+                    SmokeGrenades = 3;
+                    TraumaKits = 2;
+                    break;
+            }
             EwJammerCooldownRemaining = 0f;
             FriendlyDroneCooldownRemaining = 0f;
-            TraumaKits = 2;
             KillStreakCount = 0;
             IsUavReconActive = false;
             MortarStrikeCharges = 0;
             _grenadeCooldownTimer = 0f;
             transform.localScale = Vector3.one;
 
-            var save = SaveManager.EnsureInstance();
-            MaxHp = baseMaxHp + save.Data.armorRank * 20f;
+            GetRigBonuses(save.Data.rigKit, out var rigHpBonus, out var rigArmorBase, out _, out _, out _);
+            MaxHp = baseMaxHp + rigHpBonus + save.Data.armorRank * 20f;
             CurrentHp = MaxHp;
-            MaxArmor = 50f + save.Data.armorRank * 15f;
+            MaxArmor = rigArmorBase + save.Data.armorRank * 15f;
             CurrentArmor = MaxArmor;
 
             if (characterController != null)

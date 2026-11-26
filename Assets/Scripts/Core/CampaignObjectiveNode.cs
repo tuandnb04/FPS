@@ -86,7 +86,8 @@ namespace Core
             _detonateOnComplete = explodeOnFinish;
             _onCompletedCallback = onComplete;
             _onStartedCallback = onStarted;
-            transform.position = new Vector3(worldPos.x, 0f, worldPos.z);
+            var groundY = Feel.VFXManager.SampleGroundSurfaceY(worldPos, radius * 0.6f);
+            transform.position = new Vector3(worldPos.x, groundY, worldPos.z);
 
             BuildVisuals(terminalMesh, c4Mesh, hardwareMat, accentMat);
             SetState(unlocked: false, completed: false);
@@ -147,7 +148,7 @@ namespace Core
             var ring = GameObject.CreatePrimitive(PrimitiveType.Quad);
             ring.name = "ObjectiveZoneRing";
             ring.transform.SetParent(transform, false);
-            ring.transform.localPosition = new Vector3(0f, 0.045f, 0f);
+            ring.transform.localPosition = new Vector3(0f, 0.052f, 0f);
             ring.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             ring.transform.localScale = new Vector3(_interactRadius * 2f, _interactRadius * 2f, 1f);
             var rc = ring.GetComponent<Collider>();

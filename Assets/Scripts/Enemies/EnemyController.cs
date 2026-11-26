@@ -186,6 +186,18 @@ namespace Enemies
         private Action<EnemyController, bool> _onFinishedCallback;
 
         public bool IsDead { get; private set; }
+        public bool IsAlerted => _isAlerted;
+
+        public void NotifyGunshotHeard(Vector3 sourcePos, float hearingRadius)
+        {
+            if (_isAlerted || IsDead || _alertReactionDelay > 0f) return;
+            var d = sourcePos - transform.position;
+            d.y = 0f;
+            if (d.sqrMagnitude <= hearingRadius * hearingRadius)
+            {
+                _alertReactionDelay = UnityEngine.Random.Range(0.12f, 0.32f);
+            }
+        }
 
         public EnemyArchetype Archetype { get; private set; }
 
@@ -1587,7 +1599,7 @@ namespace Enemies
             _lastFiredTime = Time.time;
         }
 
-        public void ApplyDamage(float dmg, Vector3 hitPoint, Vector3 shotDir, bool isCrit = false, bool isExplosive = false)
+        public void ApplyDamage(float dmg, Vector3 hitPoint, Vector3 shotDir, bool isCrit = false, bool isExplosive = false, bool isArmorPiercing = false)
         {
             if (IsDead) return;
             if (!_isAlerted)
@@ -1620,7 +1632,25 @@ namespace Enemies
             }
             else if (Archetype == EnemyArchetype.Shielder && _riotShieldIntact)
             {
-                EvaluateDirectionalShield(ref effectiveDmg, ref labelPrefix, ref _riotShieldIntact, riotShieldVisual, shotDir, hitPoint, isExplosive);
+                if (!isExplosive && isArmorPiercing)
+                {
+                    var flatShot = new Vector3(shotDir.x, 0f, shotDir.z);
+                    var facing = new Vector3(transform.forward.x, 0f, transform.forward.z);
+                    if (flatShot.sqrMagnitude > 0.001f && facing.sqrMagnitude > 0.001f && Vector3.Dot(facing.normalized, -flatShot.normalized) > 0.25f)
+                    {
+                        effectiveDmg = dmg * 0.55f;
+                        labelPrefix = "AP PEN ";
+                        VFXManager.Instance?.Play(VfxKind.HitSpark, hitPoint, Palette.RailgunCyan);
+                    }
+                    else
+                    {
+                        EvaluateDirectionalShield(ref effectiveDmg, ref labelPrefix, ref _riotShieldIntact, riotShieldVisual, shotDir, hitPoint, isExplosive);
+                    }
+                }
+                else
+                {
+                    EvaluateDirectionalShield(ref effectiveDmg, ref labelPrefix, ref _riotShieldIntact, riotShieldVisual, shotDir, hitPoint, isExplosive);
+                }
             }
 
             CurrentHp = Mathf.Max(0f, CurrentHp - effectiveDmg);

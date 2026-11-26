@@ -1,12 +1,12 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!43 &-5653549469233335617
+--- !u!43 &-4169574935207879711
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: Prefab_Mag_Stanag_StanagLower
+  m_Name: Prefab_Mag_Stanag_FloorPlate
   serializedVersion: 12
   m_SubMeshes:
   - serializedVersion: 2
@@ -18,7 +18,7 @@ Mesh:
     vertexCount: 96
     localAABB:
       m_Center: {x: 0, y: 0, z: 0}
-      m_Extent: {x: 0.026, y: 0.0475, z: 0.048}
+      m_Extent: {x: 0.03, y: 0.012, z: 0.053}
   - serializedVersion: 2
     firstByte: 264
     indexCount: 0
@@ -111,15 +111,15 @@ Mesh:
   m_CompressedMesh:
     m_Vertices:
       m_NumItems: 288
-      m_Range: 0.096
-      m_Start: -0.048
-      m_Data: ea7861fa5005983e9417fff3eac5ffbc16607ac55e983e94fea6ab13bae94385fe3fafa1ff5f71e8a6f3aabfe9157b9105af0564c1ab1700541c7a16bc860e00affa67319417000c554016ea7891c550a103a04ee8590ca57f164379f13faf5efc3f54e8fff31afaff157b617ac55e645171e8a6571c7a16bc7a01c0505e00c06be8000c153a00ea7891853a5e98ae4ee859a813bae943e96f3aaffa9b3e94fe59f0aa7f1643159005af0564315401a6f35a80e94315603aaf5efc3f9417fff35a80e9ea846efa505efc3f54e8ffabe385e9157b613aafa1ffcfab17ff571cbae9bcea6ffa50a1ffcf6be8ff0fa5bfe9bc16607ac55e6451b117a6f35a4016bc7a0140c5a16751b11759f01a3a00bcea9f45c5a19b5e71e859f0aabfe9bc1690c5505e00c0ab17000c554016ea7891c550a10330941700a8137a1643e99f05afa1033054e800f0aa7f16431590853a5e98ae8e17590c5580e943e96fba3aa167a14ee8a60fa57f16y
+      m_Range: 0.106
+      m_Start: -0.053
+      m_Data: dec4a6fd408c693f506cfff31bdbfffc32a67dc8b1693fd09cda7be3a4f60339f93fbf4efe1fb293daf33ba7f621c75602bf8c95c06f6c0084ec6409fc3a0900bf739630506c000cc45809dec456c2404e02e08d93250c34670903c5f63fbfb1fd3f9093fff3ebe4ff21c7a67dc8b19510b293da87ec6409fcc606c040b101c0af93000ce42400dec4568237b169ef8d932578e3a4f603cda93dbf736a3fd09c25f03b670903315602bf8c95301063daf3cb98f60331a63dbfb1fd3f506cfff3cb98f6de38a9fd40b1fd3f9093ff7b139bf621c7a63dbf4efecf6f6cff87eca4f6fccea9fd404efecfaf93ff0f34a7f6fc32a67dc8b19510726cdaf3cb5809fcc60640c84e9610726c25f0eb2400fcce5942c84e6a1fb29325f03ba7f6fc3256c240b101c06f6c000cc45809dec456c2404e0230506c0078e3640903cd5902bf4e0230909300f03b67090331568237b169ef4d6c250cc498f603cda9bd374e96e08d93da0f346709y
       m_BitSize: 10
     m_UV:
       m_NumItems: 192
-      m_Range: 0.57936
-      m_Start: -0.03968
-      m_Data: 0d0f0b0b080f1b0f180b160f0b180d1408141b14161418180d0f0b0b080f0d1408140b181b0f180b160f1b1416141818f5dce6dcf5ffe6ffffdcdcdcffffdcfff5dce6dcf5ffe6ffffdcdcdcffffdcffe6fff5ffe6dcf5dcf5dce6dcf5ffe6ff190f0a1419140a0f0d23080008230d0016001b231b0016230a14190f0a0f19141b23160016231b0008000d230d00082308000d230d000823190f0a1419140a0f16001b231b0016230a14190f0a0f191408000d230d0008231b23160016231b00y
+      m_Range: 0.59831995
+      m_Start: -0.04916
+      m_Data: 0f200e1e0d201d201c1e1b200e0c0f0a0d0a1d0a1b0a1c0c0f200e1e0d200f0a0d0a0e0c1d201c1e1b201d0a1b0a1c0cf5e7dfe7f5eedfeeffe7d5e7ffeed5eef5e7dfe7f5eedfeeffe7d5e7ffeed5eedffff5ffdfd5f5d5f5d5dfd5f5ffdfff20200a2220220a200f180d110d180f111b111d181d111b180a0a20070a07200a112a0e000e2a11000d110f180f110d1819001c2a1c00192a20200a2220220a201b111d181d111b180a0a20070a07200a19001c2a1c00192a112a0e000e2a1100y
       m_BitSize: 8
     m_Normals:
       m_NumItems: 192
@@ -162,7 +162,7 @@ Mesh:
     m_UVInfo: 5
   m_LocalAABB:
     m_Center: {x: 0, y: 0, z: 0}
-    m_Extent: {x: 0.026, y: 0.0475, z: 0.048}
+    m_Extent: {x: 0.03, y: 0.012, z: 0.053}
   m_CookingOptions: 30
   m_PreBakeConvexCollisionMesh: 0
   m_PreBakeTriangleCollisionMesh: 0
@@ -388,13 +388,13 @@ Mesh:
       - serializedVersion: 1
         m_IndexStart: 0
         m_IndexCount: 0
---- !u!43 &5468453752906077061
+--- !u!43 &3227687422027315455
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: Prefab_Mag_Stanag_FloorPlate
+  m_Name: Prefab_Mag_Stanag_StanagLower
   serializedVersion: 12
   m_SubMeshes:
   - serializedVersion: 2
@@ -406,7 +406,7 @@ Mesh:
     vertexCount: 96
     localAABB:
       m_Center: {x: 0, y: 0, z: 0}
-      m_Extent: {x: 0.03, y: 0.012, z: 0.053}
+      m_Extent: {x: 0.026, y: 0.0475, z: 0.048}
   - serializedVersion: 2
     firstByte: 264
     indexCount: 0
@@ -499,15 +499,15 @@ Mesh:
   m_CompressedMesh:
     m_Vertices:
       m_NumItems: 288
-      m_Range: 0.106
-      m_Start: -0.053
-      m_Data: dec4a6fd408c693f506cfff31bdbfffc32a67dc8b1693fd09cda7be3a4f60339f93fbf4efe1fb293daf33ba7f621c75602bf8c95c06f6c0084ec6409fc3a0900bf739630506c000cc45809dec456c2404e02e08d93250c34670903c5f63fbfb1fd3f9093fff3ebe4ff21c7a67dc8b19510b293da87ec6409fcc606c040b101c0af93000ce42400dec4568237b169ef8d932578e3a4f603cda93dbf736a3fd09c25f03b670903315602bf8c95301063daf3cb98f60331a63dbfb1fd3f506cfff3cb98f6de38a9fd40b1fd3f9093ff7b139bf621c7a63dbf4efecf6f6cff87eca4f6fccea9fd404efecfaf93ff0f34a7f6fc32a67dc8b19510726cdaf3cb5809fcc60640c84e9610726c25f0eb2400fcce5942c84e6a1fb29325f03ba7f6fc3256c240b101c06f6c000cc45809dec456c2404e0230506c0078e3640903cd5902bf4e0230909300f03b67090331568237b169ef4d6c250cc498f603cda9bd374e96e08d93da0f346709y
+      m_Range: 0.096
+      m_Start: -0.048
+      m_Data: ea7861fa5005983e9417fff3eac5ffbc16607ac55e983e94fea6ab13bae94385fe3fafa1ff5f71e8a6f3aabfe9157b9105af0564c1ab1700541c7a16bc860e00affa67319417000c554016ea7891c550a103a04ee8590ca57f164379f13faf5efc3f54e8fff31afaff157b617ac55e645171e8a6571c7a16bc7a01c0505e00c06be8000c153a00ea7891853a5e98ae4ee859a813bae943e96f3aaffa9b3e94fe59f0aa7f1643159005af0564315401a6f35a80e94315603aaf5efc3f9417fff35a80e9ea846efa505efc3f54e8ffabe385e9157b613aafa1ffcfab17ff571cbae9bcea6ffa50a1ffcf6be8ff0fa5bfe9bc16607ac55e6451b117a6f35a4016bc7a0140c5a16751b11759f01a3a00bcea9f45c5a19b5e71e859f0aabfe9bc1690c5505e00c0ab17000c554016ea7891c550a10330941700a8137a1643e99f05afa1033054e800f0aa7f16431590853a5e98ae8e17590c5580e943e96fba3aa167a14ee8a60fa57f16y
       m_BitSize: 10
     m_UV:
       m_NumItems: 192
-      m_Range: 0.59831995
-      m_Start: -0.04916
-      m_Data: 0f200e1e0d201d201c1e1b200e0c0f0a0d0a1d0a1b0a1c0c0f200e1e0d200f0a0d0a0e0c1d201c1e1b201d0a1b0a1c0cf5e7dfe7f5eedfeeffe7d5e7ffeed5eef5e7dfe7f5eedfeeffe7d5e7ffeed5eedffff5ffdfd5f5d5f5d5dfd5f5ffdfff20200a2220220a200f180d110d180f111b111d181d111b180a0a20070a07200a112a0e000e2a11000d110f180f110d1819001c2a1c00192a20200a2220220a201b111d181d111b180a0a20070a07200a19001c2a1c00192a112a0e000e2a1100y
+      m_Range: 0.57936
+      m_Start: -0.03968
+      m_Data: 0d0f0b0b080f1b0f180b160f0b180d1408141b14161418180d0f0b0b080f0d1408140b181b0f180b160f1b1416141818f5dce6dcf5ffe6ffffdcdcdcffffdcfff5dce6dcf5ffe6ffffdcdcdcffffdcffe6fff5ffe6dcf5dcf5dce6dcf5ffe6ff190f0a1419140a0f0d23080008230d0016001b231b0016230a14190f0a0f19141b23160016231b0008000d230d00082308000d230d000823190f0a1419140a0f16001b231b0016230a14190f0a0f191408000d230d0008231b23160016231b00y
       m_BitSize: 8
     m_Normals:
       m_NumItems: 192
@@ -550,7 +550,7 @@ Mesh:
     m_UVInfo: 5
   m_LocalAABB:
     m_Center: {x: 0, y: 0, z: 0}
-    m_Extent: {x: 0.03, y: 0.012, z: 0.053}
+    m_Extent: {x: 0.026, y: 0.0475, z: 0.048}
   m_CookingOptions: 30
   m_PreBakeConvexCollisionMesh: 0
   m_PreBakeTriangleCollisionMesh: 0

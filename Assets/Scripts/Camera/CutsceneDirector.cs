@@ -253,7 +253,7 @@ namespace Camera
             SquadDirector.Instance?.PlaceSquadFormation(spawnPos, Vector3.forward, resetHp: false);
 
             var fullStamp = StoryDirector.GetMissionTitle(m) + "\n" + StoryDirector.GetMissionSubtitle(m) + "\nVANGUARD-09 // PROTOCOL ZERO";
-            var beats = StoryDirector.GetIntroCutsceneBeats(m);
+            var beats = StoryDirector.GetRuntimeIntroCutsceneBeats(m);
             for (var i = 0; i < beats.Length; i++)
             {
                 yield return PlayBeat(beats[i], fullStamp, stampAlreadyTyped: i > 0);
@@ -340,7 +340,7 @@ namespace Camera
             OpenGateImmediate(2);
 
             var isBroadcast = SaveManager.EnsureInstance().LastEndingChoice == CampaignEndingKind.BroadcastBlackout;
-            var beats = StoryDirector.GetVictoryEvacBeats(m, isBroadcast);
+            var beats = StoryDirector.GetRuntimeVictoryEvacBeats(m, isBroadcast);
 
             if (m < StoryDirector.CampaignMissionCount)
             {

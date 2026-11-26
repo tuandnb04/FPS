@@ -8,7 +8,8 @@ namespace Data
         HeavyBarrel = 1,
         ExtendedMag = 2,
         TacticalGrip = 3,
-        MatchTrigger = 4
+        MatchTrigger = 4,
+        QuickMag = 5
     }
 
     /// <summary>

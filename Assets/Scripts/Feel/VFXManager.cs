@@ -478,6 +478,36 @@ namespace Feel
             _shockwavePool.Push(entry);
         }
 
+        public static float SampleGroundSurfaceY(Vector3 worldPos, float sampleRadius = 0f, float defaultY = 0f)
+        {
+            var envMask = LayerMask.GetMask("Environment", "Default");
+            if (envMask == 0) envMask = ~0;
+
+            var maxY = float.MinValue;
+            if (Physics.Raycast(new Vector3(worldPos.x, 1.6f, worldPos.z), Vector3.down, out var centerHit, 2.2f, envMask, QueryTriggerInteraction.Ignore)
+                && centerHit.point.y >= -0.08f && centerHit.point.y <= 0.28f)
+            {
+                maxY = centerHit.point.y;
+            }
+
+            if (sampleRadius > 0.25f)
+            {
+                var r = Mathf.Min(sampleRadius, 2.5f);
+                for (var i = 0; i < 4; i++)
+                {
+                    var ox = i == 0 ? r : (i == 1 ? -r : 0f);
+                    var oz = i == 2 ? r : (i == 3 ? -r : 0f);
+                    if (Physics.Raycast(new Vector3(worldPos.x + ox, 1.6f, worldPos.z + oz), Vector3.down, out var hit, 2.2f, envMask, QueryTriggerInteraction.Ignore)
+                        && hit.point.y >= -0.08f && hit.point.y <= 0.28f && hit.point.y > maxY)
+                    {
+                        maxY = hit.point.y;
+                    }
+                }
+            }
+
+            return maxY > float.MinValue ? maxY : defaultY;
+        }
+
         public void SpawnScorchMark(Vector3 worldPos, float radius = 2.2f)
         {
             if (poolRoot == null) return;
@@ -505,7 +535,8 @@ namespace Feel
                 entry = new ScorchEntry { Go = created.go, Renderer = created.renderer };
             }
 
-            entry.Go.transform.position = new Vector3(worldPos.x, 0.022f, worldPos.z);
+            var groundY = SampleGroundSurfaceY(worldPos, r * 0.65f);
+            entry.Go.transform.position = new Vector3(worldPos.x, groundY + 0.036f, worldPos.z);
             entry.Go.transform.rotation = Quaternion.Euler(90f, UnityEngine.Random.Range(0f, 360f), 0f);
             entry.Go.transform.localScale = new Vector3(r * 2f, r * 2f, 1f);
             entry.Elapsed = 0f;
@@ -549,7 +580,8 @@ namespace Feel
                 entry = new ShockwaveEntry { Go = created.go, Renderer = created.renderer };
             }
 
-            entry.Go.transform.position = new Vector3(worldPos.x, 0.055f, worldPos.z);
+            var groundY = SampleGroundSurfaceY(worldPos, Mathf.Min(maxDiameter * 0.35f, 2.5f));
+            entry.Go.transform.position = new Vector3(worldPos.x, groundY + 0.072f, worldPos.z);
             entry.Go.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
             entry.Go.transform.localScale = new Vector3(0.45f, 0.45f, 1f);
             entry.Elapsed = 0f;

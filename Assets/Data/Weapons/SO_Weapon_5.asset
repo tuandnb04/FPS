@@ -14,22 +14,22 @@ MonoBehaviour:
   m_EditorClassIdentifier: FPS.Runtime::Data.WeaponDefinitionSO
   weaponId: 5
   weaponType: 5
-  displayName: VECTOR .45
-  caliberLabel: .45 ACP
-  reloadStyle: 0
-  magazineCapacity: 30
-  reloadDuration: 0.92
-  fireInterval: 0.05
-  damage: 18
+  displayName: M249 SAW
+  caliberLabel: 5.56x45 SAW
+  reloadStyle: 3
+  magazineCapacity: 100
+  reloadDuration: 2.15
+  fireInterval: 0.082
+  damage: 27
   projectilesPerShot: 1
-  projectileSpeed: 36
-  baseSpreadDeg: 2.1
-  moveSpeedMultiplier: 1.14
+  projectileSpeed: 42
+  baseSpreadDeg: 2.4
+  moveSpeedMultiplier: 0.91
   hudTitle: VECTOR .45
   barShortLabel: VEC.45
   shortTag: .45 ACP
   caliberModeDescription: "5.56x45 NATO \xB7 800 RPM"
-  unlockCostCredits: 220
+  unlockCostCredits: 0
   burstFollowupCount: 0
   burstFollowupInterval: 0.044
   pierceCount: 0

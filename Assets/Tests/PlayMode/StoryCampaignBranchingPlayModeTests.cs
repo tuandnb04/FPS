@@ -114,5 +114,38 @@ namespace FPS.Tests.PlayMode
             Assert.IsNotNull(UIManager.Instance);
             Assert.IsFalse(string.IsNullOrEmpty(StoryDirector.LastCallsign));
         }
+
+        [UnityTest]
+        public IEnumerator Story_RuntimeCutscenesReflectSavedSquad_And_Act5SpawnsRescuedDanielNpc()
+        {
+            yield return SceneManager.LoadSceneAsync("Mission05_AegisCitadel", LoadSceneMode.Single);
+            yield return null;
+            yield return null;
+
+            var save = SaveManager.EnsureInstance();
+            save.ResetCampaignRoster();
+            save.RecordActChoice(1, 1);
+            save.RecordActChoice(2, 1);
+            save.RecordActChoice(3, 1);
+            save.RecordActChoice(4, 1);
+            save.MarkDanielAliveRevealed();
+
+            var act2Beats = StoryDirector.GetRuntimeIntroCutsceneBeats(2);
+            Assert.IsTrue(act2Beats[2].Caption.Contains("alive"), "Saving Marek in Act I must update Act II intro dialogue.");
+
+            var d4 = StoryDirector.GetActMoralDilemma(4);
+            Assert.IsFalse(d4.ContextBody.Contains("TWIST:"), "Act IV dilemma must not spoil itself with 'TWIST:' label.");
+
+            GameManager.Instance.StartMission();
+            yield return new WaitForSeconds(0.15f);
+            Enemies.EnemySpawner.Instance.BeginWave(7);
+            yield return null;
+            GameManager.Instance.PresentAct4CoreChoice();
+            GameManager.Instance.ResolveAct4CoreChoice(CampaignEndingKind.VanguardUnbroken);
+            yield return null;
+
+            Assert.IsNotNull(Enemies.EnemySpawner.Instance.RescuedDanielNpc, "Act V Stage 8 must spawn real physical Cpl. Daniel Vance NPC.");
+            save.ResetCampaignRoster();
+        }
     }
 }

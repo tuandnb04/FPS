@@ -121,9 +121,13 @@ namespace Camera
             var player = PlayerController.Instance;
             if (player != null && player.IsAimingDownSights)
             {
-                lookDist = (player.Weapon != null && player.Weapon.CurrentWeapon == WeaponType.PlasmaRailgun)
+                lookDist = (player.Weapon != null && player.Weapon.CurrentWeapon == WeaponType.Mk14Ebr)
                     ? 3.60f
                     : 2.85f;
+                if (player.Weapon != null && player.Weapon.GunsmithOptic == 1)
+                {
+                    lookDist += 1.45f;
+                }
             }
             var desired = flatAim.normalized * lookDist;
             _currentLookAhead = Vector3.Lerp(_currentLookAhead, desired, 1f - Mathf.Exp(-8f * Time.deltaTime));

@@ -33,18 +33,15 @@ namespace Editor
             "M4A1",
             "M870",
             "MK14 EBR",
-            "RPG-7V2",
-            "AN-94",
+            "M3 CARL GUSTAF",
             "VECTOR .45",
             "M249 SAW",
-            "M32 MGL",
-            "M16A4",
-            "XM25"
+            "M32A1 MGL"
         };
 
         private static readonly string[] RangeWeaponHotkeys =
         {
-            "1", "2", "3", "4", "5", "6", "7", "8", "9", "0"
+            "1", "2", "3", "4", "5", "6", "7"
         };
 
         [MenuItem("Vanguard/Build Shooting Range Scene")]
@@ -249,12 +246,12 @@ namespace Editor
             CreateProBuilderCube("WestBench", benchRoot.transform, new Vector3(-8.0f, 0.43f, -5.8f), new Vector3(12.8f, 0.86f, 1.1f), Quaternion.identity, matProps, addMeshCollider: true, layer: envLayer);
             CreateProBuilderCube("EastBench", benchRoot.transform, new Vector3(8.0f, 0.43f, -5.8f), new Vector3(12.8f, 0.86f, 1.1f), Quaternion.identity, matProps, addMeshCollider: true, layer: envLayer);
 
-            float[] standX = { -13.0f, -10.4f, -7.8f, -5.2f, -2.6f, 2.6f, 5.2f, 7.8f, 10.4f, 13.0f };
+            float[] standX = { -11.4f, -8.2f, -5.0f, -1.8f, 2.8f, 6.4f, 10.0f };
             var prefabs = meshes.EditablePrefabs.PlayerWeaponPrefabs;
             Mesh[] fallbackMeshes =
             {
-                meshes.WeaponPulseRifle, meshes.WeaponShotgun, meshes.WeaponRailgun, meshes.WeaponRocket, meshes.WeaponAN94,
-                meshes.WeaponVectorSMG, meshes.WeaponM249, meshes.WeaponM32, meshes.WeaponM16A4, meshes.WeaponXM25
+                meshes.WeaponM4A1, meshes.WeaponM870, meshes.WeaponMk14, meshes.WeaponCarlGustaf,
+                meshes.WeaponVector, meshes.WeaponM249, meshes.WeaponM32
             };
             var weaponPropLayer = LayerMask.NameToLayer("WeaponProp");
             if (weaponPropLayer < 0) weaponPropLayer = 13;
@@ -516,22 +513,22 @@ namespace Editor
             if (!AssetDatabase.IsValidFolder("Assets/Physics")) AssetDatabase.CreateFolder("Assets", "Physics");
 
             weaponDefs = new WeaponDefinitionSO[SaveManager.WeaponCount];
-            int[] caps = { 30, 8, 12, 4, 30, 30, 100, 6, 30, 6 };
-            float[] reloads = { 1.15f, 1.35f, 1.25f, 1.55f, 1.20f, 0.92f, 2.15f, 1.80f, 1.10f, 1.45f };
-            float[] intervals = { 0.095f, 0.48f, 0.44f, 0.68f, 0.130f, 0.050f, 0.082f, 0.46f, 0.24f, 0.42f };
-            float[] damages = { 22f, 21f, 102f, 155f, 24f, 18f, 27f, 108f, 34f, 94f };
-            int[] pellets = { 1, 8, 1, 1, 1, 1, 1, 1, 1, 1 };
-            float[] speeds = { 38f, 35f, 64f, 19f, 46f, 36f, 42f, 23f, 54f, 34f };
-            float[] spreads = { 1.35f, 1.75f, 0.20f, 0.65f, 0.90f, 2.10f, 2.40f, 0.80f, 0.40f, 0.30f };
-            float[] moveMults = { 1.0f, 1.02f, 1.0f, 0.94f, 1.0f, 1.14f, 0.91f, 0.95f, 1.0f, 0.96f };
-            string[] calibers = { "5.56x45 NATO", "12G Buckshot", "7.62x51 AP", "85mm PG-7V", "5.45x39 2X", ".45 ACP", "5.56x45 SAW", "40mm Rotary", "5.56x45 Burst", "25mm Smart" };
-            int[] costs = { 0, 150, 260, 420, 160, 220, 380, 500, 200, 460 };
-            float[] blastRadii = { 0f, 0f, 0f, 3.50f, 0f, 0f, 0f, 3.65f, 0f, 3.15f };
-            float[] proxRadii = { 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 2.35f };
+            int[] caps = { 30, 8, 12, 4, 30, 100, 6 };
+            float[] reloads = { 1.15f, 1.35f, 1.25f, 1.55f, 0.92f, 2.15f, 1.80f };
+            float[] intervals = { 0.095f, 0.48f, 0.44f, 0.68f, 0.050f, 0.082f, 0.46f };
+            float[] damages = { 22f, 21f, 102f, 165f, 18f, 27f, 108f };
+            int[] pellets = { 1, 8, 1, 1, 1, 1, 1 };
+            float[] speeds = { 38f, 35f, 64f, 21f, 36f, 42f, 23f };
+            float[] spreads = { 1.35f, 1.75f, 0.20f, 0.60f, 2.10f, 2.40f, 0.80f };
+            float[] moveMults = { 1.0f, 1.02f, 1.0f, 0.94f, 1.14f, 0.91f, 0.95f };
+            string[] calibers = { "5.56x45 NATO", "12G Buckshot", "7.62x51 AP", "84mm HEAT 751", ".45 ACP", "5.56x45 SAW", "40mm Rotary" };
+            int[] costs = { 0, 0, 0, 0, 0, 0, 0 };
+            float[] blastRadii = { 0f, 0f, 0f, 3.65f, 0f, 0f, 3.65f };
+            float[] proxRadii = { 0f, 0f, 0f, 0f, 0f, 0f, 0f };
             ReloadStyle[] styles =
             {
-                ReloadStyle.DetachableBoxMag, ReloadStyle.ShellByShellShotgun, ReloadStyle.DetachableBoxMag, ReloadStyle.FrontLoadedRocket, ReloadStyle.DetachableBoxMag,
-                ReloadStyle.DetachableBoxMag, ReloadStyle.BeltFedBoxLmg, ReloadStyle.SwingOutCylinder, ReloadStyle.DetachableBoxMag, ReloadStyle.DetachableBoxMag
+                ReloadStyle.DetachableBoxMag, ReloadStyle.ShellByShellShotgun, ReloadStyle.DetachableBoxMag, ReloadStyle.FrontLoadedRocket,
+                ReloadStyle.DetachableBoxMag, ReloadStyle.BeltFedBoxLmg, ReloadStyle.SwingOutCylinder
             };
 
             for (var i = 0; i < SaveManager.WeaponCount; i++)
@@ -836,8 +833,8 @@ namespace Editor
             var prefabs = meshes.EditablePrefabs.PlayerWeaponPrefabs;
             Mesh[] fallbackMeshes =
             {
-                meshes.WeaponPulseRifle, meshes.WeaponShotgun, meshes.WeaponRailgun, meshes.WeaponRocket, meshes.WeaponAN94,
-                meshes.WeaponVectorSMG, meshes.WeaponM249, meshes.WeaponM32, meshes.WeaponM16A4, meshes.WeaponXM25
+                meshes.WeaponM4A1, meshes.WeaponM870, meshes.WeaponMk14, meshes.WeaponCarlGustaf,
+                meshes.WeaponVector, meshes.WeaponM249, meshes.WeaponM32
             };
 
             var displayModels = new GameObject[SaveManager.WeaponCount];

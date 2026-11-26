@@ -14,16 +14,13 @@ namespace Combat
 {
     public enum WeaponType
     {
-        PulseRifle = 0,       // [1] M4A1 Carbine (800 RPM 5.56mm)
-        ScatterShotgun = 1,   // [2] M870 Shotgun (8-Pellet 00 Buckshot)
-        PlasmaRailgun = 2,    // [3] MK14 EBR Sniper (7.62x51 AP)
-        HellfireLauncher = 3, // [4] RPG-7V2 Launcher (2-Stage Rocket + Backblast)
-        An94Abakan = 4,       // [5] AN-94 Abakan (1800 RPM 2-Rd Hyperburst -> 600 RPM Auto)
-        VectorSmg = 5,        // [6] KRISS Vector .45 (1200 RPM Super-V Low Climb)
-        M249Saw = 6,          // [7] M249 SAW (Open-Bolt Reverse Bloom + 4:1 Tracer Belt)
-        M32Launcher = 7,      // [8] M32 MGL 40mm 6-Shot Rotary Launcher
-        M16A4Burst = 8,       // [9] M16A4 5.56mm 3-Round Mechanical Burst-Only Rifle
-        Xm25Airburst = 9      // [0] XM25 CDTE 25mm Smart Proximity Airburst & Ricochet Bullpup
+        M4A1 = 0,         // [1] M4A1 SOPMOD (750 RPM 5.56x45 NATO)
+        M870 = 1,         // [2] M870 Breacher (8-Pellet 00 Buckshot)
+        Mk14Ebr = 2,      // [3] MK14 EBR (7.62x51 AP Semi DMR)
+        CarlGustaf = 3,   // [4] M3 Carl Gustaf 84mm HEAT (2-Stage Recoilless)
+        KrissVector = 4,  // [5] KRISS Vector .45 (1200 RPM Super-V)
+        M249Saw = 5,      // [6] M249 SAW (100-Rd Belt + 5th Tracer)
+        M32Mgl = 6        // [7] M32A1 MGL 40mm 6-Shot Rotary Launcher
     }
 
     public enum ReloadStyle
@@ -79,11 +76,11 @@ namespace Combat
         [SerializeField] private float baseDamage = 22f;
 
         private float _fireCooldown;
-        private static readonly int[] MagazineCapacities = { 30, 8, 12, 4, 30, 30, 100, 6, 30, 6 };
-        private static readonly int[] MaxReserveCapacities = { 180, 40, 72, 8, 180, 210, 400, 24, 180, 24 };
-        private static readonly float[] ReloadDurations = { 1.15f, 1.35f, 1.25f, 1.55f, 1.20f, 0.92f, 2.15f, 1.80f, 1.10f, 1.45f };
-        private readonly int[] _ammoInMag = { 30, 8, 12, 4, 30, 30, 100, 6, 30, 6 };
-        private readonly int[] _reserveAmmo = { 180, 40, 72, 8, 180, 210, 400, 24, 180, 24 };
+        private static readonly int[] MagazineCapacities = { 30, 8, 12, 4, 30, 100, 6 };
+        private static readonly int[] MaxReserveCapacities = { 180, 40, 72, 8, 210, 400, 24 };
+        private static readonly float[] ReloadDurations = { 1.15f, 1.35f, 1.25f, 1.55f, 0.92f, 2.15f, 1.80f };
+        private readonly int[] _ammoInMag = { 30, 8, 12, 4, 30, 100, 6 };
+        private readonly int[] _reserveAmmo = { 180, 40, 72, 8, 210, 400, 24 };
 
         public int CurrentReserveAmmo
         {
@@ -145,7 +142,7 @@ namespace Combat
 
         // AN-94 hyperburst / M16A4 burst-only / M249 belt states
         private bool _an94HyperburstReady = true;
-        private WeaponType _queuedFollowupWeapon = WeaponType.An94Abakan;
+        private WeaponType _queuedFollowupWeapon = WeaponType.M4A1;
         private Vector3 _queuedFollowupDirection = Vector3.forward;
         private bool _burstTriggerLatched;
         private int _m249BeltCounter;
@@ -178,12 +175,32 @@ namespace Combat
         private readonly List<WeaponAttachmentSO> _activeAttachments = new();
         private IWeaponStats _cachedDecoratedStats;
         private int _cachedStatsWeaponIdx = -1;
+        private int _gunsmithMuzzle;
+        private int _gunsmithUnderbarrel;
+        private int _gunsmithMagazine;
+        private int _gunsmithOptic;
+        private int _gunsmithAmmo;
+        private readonly Vector3[] _baseMagLocalScale = new Vector3[SaveManager.WeaponCount];
+        private Transform _gunsmithAttachmentsRoot;
+        private Material _attachGunmetalMat;
+        private Material _attachTanMat;
+
+        public int GunsmithMuzzle => _gunsmithMuzzle;
+        public int GunsmithUnderbarrel => _gunsmithUnderbarrel;
+        public int GunsmithMagazine => _gunsmithMagazine;
+        public int GunsmithOptic => _gunsmithOptic;
+        public int GunsmithAmmo => _gunsmithAmmo;
+        private bool HasGunsmithMods => !ShootingRangeController.IsShootingRangeActive && (_gunsmithMuzzle != 0 || _gunsmithUnderbarrel != 0 || _gunsmithMagazine != 0 || _gunsmithOptic != 0 || _gunsmithAmmo != 0);
+        public bool IsCurrentWeaponSuppressed => HasGunsmithMods && _gunsmithMuzzle == 1 && CurrentWeapon != WeaponType.CarlGustaf && CurrentWeapon != WeaponType.M32Mgl;
+        public bool IsUsingArmorPiercingAmmo => HasGunsmithMods && _gunsmithAmmo == 1;
+        public bool IsUsingSubsonicAmmo => HasGunsmithMods && _gunsmithAmmo == 2;
+        private bool HasAnyDecoratedStats => _activeAttachments.Count > 0 || HasGunsmithMods;
 
         public string ActiveStateName => _weaponFsm != null ? _weaponFsm.CurrentStateName : "Ready";
         public string ActiveAttachmentPresetName { get; private set; } = "STOCK";
         public IReadOnlyList<WeaponAttachmentSO> ActiveAttachments => _activeAttachments;
 
-        public WeaponType CurrentWeapon { get; private set; } = WeaponType.PulseRifle;
+        public WeaponType CurrentWeapon { get; private set; } = WeaponType.M4A1;
 
         public bool IsAimingDownSights { get; private set; }
         public float CurrentSpreadBloom { get; private set; }
@@ -287,10 +304,10 @@ namespace Combat
             }
             return weapon switch
             {
-                WeaponType.ScatterShotgun => ReloadStyle.ShellByShellShotgun,
-                WeaponType.HellfireLauncher => ReloadStyle.FrontLoadedRocket,
+                WeaponType.M870 => ReloadStyle.ShellByShellShotgun,
+                WeaponType.CarlGustaf => ReloadStyle.FrontLoadedRocket,
                 WeaponType.M249Saw => ReloadStyle.BeltFedBoxLmg,
-                WeaponType.M32Launcher => ReloadStyle.SwingOutCylinder,
+                WeaponType.M32Mgl => ReloadStyle.SwingOutCylinder,
                 _ => ReloadStyle.DetachableBoxMag
             };
         }
@@ -305,7 +322,7 @@ namespace Combat
         {
             get
             {
-                if (_activeAttachments.Count > 0)
+                if (HasAnyDecoratedStats)
                 {
                     return GetActiveWeaponStats().MoveSpeedMultiplier;
                 }
@@ -316,12 +333,11 @@ namespace Combat
                 }
                 return CurrentWeapon switch
                 {
-                    WeaponType.ScatterShotgun => 1.02f,
-                    WeaponType.VectorSmg => 1.14f,
-                    WeaponType.HellfireLauncher => 0.94f,
+                    WeaponType.M870 => 1.02f,
+                    WeaponType.KrissVector => 1.14f,
+                    WeaponType.CarlGustaf => 0.94f,
                     WeaponType.M249Saw => 0.91f,
-                    WeaponType.M32Launcher => 0.95f,
-                    WeaponType.Xm25Airburst => 0.96f,
+                    WeaponType.M32Mgl => 0.95f,
                     _ => 1.0f
                 };
             }
@@ -372,10 +388,10 @@ namespace Combat
                     weaponType = w,
                     reloadStyle = w switch
                     {
-                        WeaponType.ScatterShotgun => ReloadStyle.ShellByShellShotgun,
-                        WeaponType.HellfireLauncher => ReloadStyle.FrontLoadedRocket,
+                        WeaponType.M870 => ReloadStyle.ShellByShellShotgun,
+                        WeaponType.CarlGustaf => ReloadStyle.FrontLoadedRocket,
                         WeaponType.M249Saw => ReloadStyle.BeltFedBoxLmg,
-                        WeaponType.M32Launcher => ReloadStyle.SwingOutCylinder,
+                        WeaponType.M32Mgl => ReloadStyle.SwingOutCylinder,
                         _ => ReloadStyle.DetachableBoxMag
                     },
                     magazineCapacity = MagazineCapacities[i],
@@ -384,66 +400,53 @@ namespace Combat
                     shotgunPumpFinishTime = 0.18f,
                     fireInterval = w switch
                     {
-                        WeaponType.ScatterShotgun => 0.48f,
-                        WeaponType.PlasmaRailgun => 0.44f,
-                        WeaponType.HellfireLauncher => 0.68f,
-                        WeaponType.An94Abakan => 0.130f,
-                        WeaponType.VectorSmg => 0.050f,
+                        WeaponType.M870 => 0.48f,
+                        WeaponType.Mk14Ebr => 0.44f,
+                        WeaponType.CarlGustaf => 0.68f,
+                        WeaponType.KrissVector => 0.050f,
                         WeaponType.M249Saw => 0.082f,
-                        WeaponType.M32Launcher => 0.46f,
-                        WeaponType.M16A4Burst => 0.24f,
-                        WeaponType.Xm25Airburst => 0.42f,
+                        WeaponType.M32Mgl => 0.46f,
                         _ => 0.095f
                     },
                     damage = w switch
                     {
-                        WeaponType.ScatterShotgun => 21f,
-                        WeaponType.PlasmaRailgun => 102f,
-                        WeaponType.HellfireLauncher => 155f,
-                        WeaponType.An94Abakan => 24f,
-                        WeaponType.VectorSmg => 18f,
+                        WeaponType.M870 => 21f,
+                        WeaponType.Mk14Ebr => 102f,
+                        WeaponType.CarlGustaf => 165f,
+                        WeaponType.KrissVector => 18f,
                         WeaponType.M249Saw => 27f,
-                        WeaponType.M32Launcher => 108f,
-                        WeaponType.M16A4Burst => 34f,
-                        WeaponType.Xm25Airburst => 94f,
+                        WeaponType.M32Mgl => 108f,
                         _ => baseDamage
                     },
-                    projectilesPerShot = w == WeaponType.ScatterShotgun ? 8 : 1,
+                    projectilesPerShot = w == WeaponType.M870 ? 8 : 1,
                     projectileSpeed = w switch
                     {
-                        WeaponType.ScatterShotgun => 35f,
-                        WeaponType.PlasmaRailgun => 64f,
-                        WeaponType.HellfireLauncher => 19f,
-                        WeaponType.An94Abakan => 46f,
-                        WeaponType.VectorSmg => 36f,
+                        WeaponType.M870 => 35f,
+                        WeaponType.Mk14Ebr => 64f,
+                        WeaponType.CarlGustaf => 21f,
+                        WeaponType.KrissVector => 36f,
                         WeaponType.M249Saw => 42f,
-                        WeaponType.M32Launcher => 23f,
-                        WeaponType.M16A4Burst => 54f,
-                        WeaponType.Xm25Airburst => 34f,
+                        WeaponType.M32Mgl => 23f,
                         _ => projectileSpeed
                     },
                     baseSpreadDeg = w switch
                     {
-                        WeaponType.PlasmaRailgun => 0.20f,
-                        WeaponType.Xm25Airburst => 0.30f,
-                        WeaponType.M16A4Burst => 0.40f,
-                        WeaponType.HellfireLauncher => 0.65f,
-                        WeaponType.M32Launcher => 0.80f,
-                        WeaponType.An94Abakan => 0.90f,
-                        WeaponType.PulseRifle => 1.35f,
-                        WeaponType.ScatterShotgun => 1.75f,
-                        WeaponType.VectorSmg => 2.10f,
+                        WeaponType.Mk14Ebr => 0.20f,
+                        WeaponType.CarlGustaf => 0.60f,
+                        WeaponType.M32Mgl => 0.80f,
+                        WeaponType.M4A1 => 1.35f,
+                        WeaponType.M870 => 1.75f,
+                        WeaponType.KrissVector => 2.10f,
                         WeaponType.M249Saw => 2.40f,
                         _ => 1.35f
                     },
                     moveSpeedMultiplier = w switch
                     {
-                        WeaponType.ScatterShotgun => 1.02f,
-                        WeaponType.VectorSmg => 1.14f,
-                        WeaponType.HellfireLauncher => 0.94f,
+                        WeaponType.M870 => 1.02f,
+                        WeaponType.KrissVector => 1.14f,
+                        WeaponType.CarlGustaf => 0.94f,
                         WeaponType.M249Saw => 0.91f,
-                        WeaponType.M32Launcher => 0.95f,
-                        WeaponType.Xm25Airburst => 0.96f,
+                        WeaponType.M32Mgl => 0.95f,
                         _ => 1.0f
                     }
                 };
@@ -476,6 +479,7 @@ namespace Combat
                 {
                     _baseMagLocalPos[i] = magTf.localPosition;
                     _baseMagLocalRot[i] = magTf.localRotation;
+                    _baseMagLocalScale[i] = magTf.localScale;
                 }
             }
             _hasCachedMagPoses = true;
@@ -525,9 +529,60 @@ namespace Combat
                 baseStats = new BaseWeaponStats(cfg);
             }
 
-            _cachedDecoratedStats = WeaponStatsDecoratorFactory.Wrap(baseStats, _activeAttachments);
+            if (_activeAttachments.Count > 0)
+            {
+                _cachedDecoratedStats = WeaponStatsDecoratorFactory.Wrap(baseStats, _activeAttachments);
+            }
+            else if (HasGunsmithMods)
+            {
+                IWeaponStats current = baseStats;
+                if (_gunsmithMuzzle == 1) current = new SuppressorDecorator(current, 0.95f, 0.72f, 1.08f);
+                else if (_gunsmithMuzzle == 2) current = new HeavyBarrelDecorator(current, 1.16f, 1.14f, 1.08f);
+
+                if (_gunsmithUnderbarrel == 1) current = new TacticalGripDecorator(current, 0.65f, 1.05f);
+                else if (_gunsmithUnderbarrel == 2) current = new MatchTriggerDecorator(current, 0.86f);
+
+                if (_gunsmithMagazine == 1) current = new ExtendedMagDecorator(current, 1.30f, 1.10f);
+                else if (_gunsmithMagazine == 2) current = new QuickMagDecorator(current, 0.78f);
+
+                if (_gunsmithOptic == 2) current = new TacticalGripDecorator(current, 0.68f, 1f);
+                if (_gunsmithAmmo == 2) current = new SuppressorDecorator(current, 1f, 1f, 0.88f);
+
+                _cachedDecoratedStats = current;
+            }
+            else
+            {
+                _cachedDecoratedStats = baseStats;
+            }
             _cachedStatsWeaponIdx = wIdx;
             return _cachedDecoratedStats;
+        }
+
+        public void ApplyGunsmithLoadout(int muzzleMod, int underbarrelMod, int magazineMod, int opticMod = 0, int ammoMod = 0)
+        {
+            _gunsmithMuzzle = Mathf.Clamp(muzzleMod, 0, 2);
+            _gunsmithUnderbarrel = Mathf.Clamp(underbarrelMod, 0, 2);
+            _gunsmithMagazine = Mathf.Clamp(magazineMod, 0, 2);
+            _gunsmithOptic = Mathf.Clamp(opticMod, 0, 2);
+            _gunsmithAmmo = Mathf.Clamp(ammoMod, 0, 2);
+            _cachedStatsWeaponIdx = -1;
+            _cachedDecoratedStats = null;
+
+            for (var i = 0; i < _ammoInMag.Length; i++)
+            {
+                _ammoInMag[i] = GetEffectiveMagCapacity(i);
+                var maxRes = GetMaxReserveForWeapon(i);
+                if (_reserveAmmo[i] > maxRes) _reserveAmmo[i] = maxRes;
+            }
+            var wIdx = Mathf.Clamp((int)CurrentWeapon, 0, SaveManager.WeaponCount - 1);
+            UIManager.Instance?.UpdateAmmoHud(_ammoInMag[wIdx], GetEffectiveMagCapacity(wIdx), IsReloading, ReloadProgress);
+            RefreshGunsmithAttachmentVisuals();
+        }
+
+        private int GetMaxReserveForWeapon(int wIdx)
+        {
+            var baseMax = MaxReserveCapacities[Mathf.Clamp(wIdx, 0, MaxReserveCapacities.Length - 1)];
+            return IsUsingArmorPiercingAmmo ? Mathf.Max(4, Mathf.RoundToInt(baseMax * 0.85f)) : baseMax;
         }
 
         public void SetAttachmentPreset(string presetName, IReadOnlyList<WeaponAttachmentSO> attachments)
@@ -556,9 +611,13 @@ namespace Combat
             var baseCap = (weaponConfigs != null && wIdx < weaponConfigs.Length && weaponConfigs[wIdx] != null && weaponConfigs[wIdx].magazineCapacity > 0)
                 ? weaponConfigs[wIdx].magazineCapacity
                 : MagazineCapacities[wIdx];
-            if (wIdx == (int)CurrentWeapon && _activeAttachments.Count > 0)
+            if (wIdx == (int)CurrentWeapon && HasAnyDecoratedStats)
             {
                 baseCap = GetActiveWeaponStats().MagazineCapacity;
+            }
+            else if (HasGunsmithMods && _gunsmithMagazine == 1)
+            {
+                baseCap = Mathf.Max(1, Mathf.RoundToInt(baseCap * 1.30f));
             }
             return Mathf.Max(1, Mathf.RoundToInt(baseCap * _magCapacityMult));
         }
@@ -667,6 +726,8 @@ namespace Combat
                 Destroy(_sightLineMat);
                 _sightLineMat = null;
             }
+            if (_attachGunmetalMat != null) { Destroy(_attachGunmetalMat); _attachGunmetalMat = null; }
+            if (_attachTanMat != null) { Destroy(_attachTanMat); _attachTanMat = null; }
         }
 
         public void SetAimDownSights(bool aiming)
@@ -707,19 +768,16 @@ namespace Combat
                 ? weaponConfigs[idx].baseSpreadDeg
                 : type switch
                 {
-                    WeaponType.PlasmaRailgun => 0.20f,
-                    WeaponType.Xm25Airburst => 0.30f,
-                    WeaponType.M16A4Burst => 0.40f,
-                    WeaponType.HellfireLauncher => 0.65f,
-                    WeaponType.M32Launcher => 0.80f,
-                    WeaponType.An94Abakan => 0.90f,
-                    WeaponType.PulseRifle => 1.35f,
-                    WeaponType.ScatterShotgun => 1.75f,
-                    WeaponType.VectorSmg => 2.10f,
+                    WeaponType.Mk14Ebr => 0.20f,
+                    WeaponType.CarlGustaf => 0.60f,
+                    WeaponType.M32Mgl => 0.80f,
+                    WeaponType.M4A1 => 1.35f,
+                    WeaponType.M870 => 1.75f,
+                    WeaponType.KrissVector => 2.10f,
                     WeaponType.M249Saw => 2.40f,
                     _ => 1.35f
                 };
-            if (type == CurrentWeapon && _activeAttachments.Count > 0)
+            if (type == CurrentWeapon && HasAnyDecoratedStats)
             {
                 baseSpread = GetActiveWeaponStats().BaseSpreadDeg;
             }
@@ -887,7 +945,7 @@ namespace Combat
                 _shotgunPumpPhase = false;
                 var cfg = (weaponConfigs != null && wIdx < weaponConfigs.Length) ? weaponConfigs[wIdx] : null;
                 var baseDur = (cfg != null && cfg.reloadDuration > 0.1f) ? cfg.reloadDuration : ReloadDurations[wIdx];
-                if (_activeAttachments.Count > 0)
+                if (HasAnyDecoratedStats)
                 {
                     baseDur = GetActiveWeaponStats().ReloadDuration;
                 }
@@ -1012,6 +1070,101 @@ namespace Combat
 
             SyncMuzzlePointToActiveTip();
             UpdateActiveWeaponMagVisual();
+            RefreshGunsmithAttachmentVisuals();
+        }
+
+        private void RefreshGunsmithAttachmentVisuals()
+        {
+            if (!Application.isPlaying) return;
+            if (_gunsmithAttachmentsRoot == null)
+            {
+                var rootGo = new GameObject("GunsmithAttachmentsRoot");
+                rootGo.transform.SetParent(transform, false);
+                _gunsmithAttachmentsRoot = rootGo.transform;
+            }
+            for (var i = _gunsmithAttachmentsRoot.childCount - 1; i >= 0; i--)
+            {
+                Destroy(_gunsmithAttachmentsRoot.GetChild(i).gameObject);
+            }
+
+            if (_attachGunmetalMat == null)
+            {
+                _attachGunmetalMat = Palette.CreateLitMaterial("Mat_GunsmithGunmetal", Palette.Gunmetal, 0.35f, 0.45f);
+            }
+            if (_attachTanMat == null)
+            {
+                _attachTanMat = Palette.CreateLitMaterial("Mat_GunsmithTan", Palette.CoyoteTan, 0.15f, 0.32f);
+            }
+
+            var wIdx = Mathf.Clamp((int)CurrentWeapon, 0, SaveManager.WeaponCount - 1);
+            var cfg = GetWeaponConfig(wIdx);
+            var vis = cfg?.weaponVisual ?? (weaponVisuals != null && wIdx < weaponVisuals.Length ? weaponVisuals[wIdx] : null);
+            if (vis == null) return;
+
+            var magTf = GetMagVisual(wIdx);
+            if (magTf != null && _hasCachedMagPoses)
+            {
+                var baseScale = _baseMagLocalScale[wIdx];
+                if (baseScale.sqrMagnitude > 0.0001f)
+                {
+                    magTf.localScale = (!ShootingRangeController.IsShootingRangeActive && _gunsmithMagazine == 1)
+                        ? new Vector3(baseScale.x, baseScale.y * 1.38f, baseScale.z)
+                        : baseScale;
+                }
+            }
+
+            if (ShootingRangeController.IsShootingRangeActive) return;
+
+            var muzzleTf = GetActiveMuzzleTransform();
+            var isLauncher = CurrentWeapon == WeaponType.CarlGustaf || CurrentWeapon == WeaponType.M32Mgl;
+            if (!isLauncher && muzzleTf != null)
+            {
+                if (_gunsmithMuzzle == 1)
+                {
+                    SpawnAttachmentPart("Gunsmith_SuppressorCollar", PrimitiveType.Cylinder, muzzleTf, new Vector3(0f, 0f, 0.018f), new Vector3(90f, 0f, 0f), new Vector3(0.050f, 0.022f, 0.050f), _attachTanMat);
+                    SpawnAttachmentPart("Gunsmith_SuppressorTube", PrimitiveType.Cylinder, muzzleTf, new Vector3(0f, 0f, 0.098f), new Vector3(90f, 0f, 0f), new Vector3(0.044f, 0.080f, 0.044f), _attachGunmetalMat);
+                    SpawnAttachmentPart("Gunsmith_SuppressorCap", PrimitiveType.Cylinder, muzzleTf, new Vector3(0f, 0f, 0.175f), new Vector3(90f, 0f, 0f), new Vector3(0.038f, 0.010f, 0.038f), _attachTanMat);
+                }
+                else if (_gunsmithMuzzle == 2)
+                {
+                    SpawnAttachmentPart("Gunsmith_Compensator", PrimitiveType.Cube, muzzleTf, new Vector3(0f, 0f, 0.042f), Vector3.zero, new Vector3(0.048f, 0.046f, 0.075f), _attachGunmetalMat);
+                }
+            }
+
+            var leftGrip = cfg?.leftHandGrip ?? (weaponLeftGrips != null && wIdx < weaponLeftGrips.Length ? weaponLeftGrips[wIdx] : null);
+            var rightGrip = cfg?.rightHandGrip ?? (weaponRightGrips != null && wIdx < weaponRightGrips.Length ? weaponRightGrips[wIdx] : null);
+
+            if (_gunsmithOptic == 1 && rightGrip != null)
+            {
+                SpawnAttachmentPart("Gunsmith_AcogMount", PrimitiveType.Cube, vis.transform, new Vector3(0f, 0.068f, 0.03f), Vector3.zero, new Vector3(0.036f, 0.024f, 0.095f), _attachGunmetalMat);
+                SpawnAttachmentPart("Gunsmith_AcogScope", PrimitiveType.Cylinder, vis.transform, new Vector3(0f, 0.092f, 0.03f), new Vector3(90f, 0f, 0f), new Vector3(0.040f, 0.085f, 0.040f), _attachGunmetalMat);
+                SpawnAttachmentPart("Gunsmith_AcogBell", PrimitiveType.Cylinder, vis.transform, new Vector3(0f, 0.092f, 0.105f), new Vector3(90f, 0f, 0f), new Vector3(0.048f, 0.024f, 0.048f), _attachTanMat);
+            }
+            else if (_gunsmithOptic == 2 && leftGrip != null)
+            {
+                SpawnAttachmentPart("Gunsmith_Peq15Box", PrimitiveType.Cube, vis.transform, new Vector3(0.024f, 0.068f, 0.17f), Vector3.zero, new Vector3(0.044f, 0.030f, 0.078f), _attachTanMat);
+                SpawnAttachmentPart("Gunsmith_Peq15Lens", PrimitiveType.Cylinder, vis.transform, new Vector3(0.024f, 0.068f, 0.212f), new Vector3(90f, 0f, 0f), new Vector3(0.018f, 0.008f, 0.018f), _attachGunmetalMat);
+            }
+
+            if (_gunsmithUnderbarrel == 1 && leftGrip != null)
+            {
+                SpawnAttachmentPart("Gunsmith_GripClamp", PrimitiveType.Cube, vis.transform, new Vector3(0f, -0.020f, 0.16f), Vector3.zero, new Vector3(0.038f, 0.018f, 0.056f), _attachGunmetalMat);
+                SpawnAttachmentPart("Gunsmith_AngledGrip", PrimitiveType.Cube, vis.transform, new Vector3(0f, -0.046f, 0.16f), new Vector3(22f, 0f, 0f), new Vector3(0.034f, 0.062f, 0.040f), _attachTanMat);
+            }
+        }
+
+        private void SpawnAttachmentPart(string partName, PrimitiveType primitive, Transform parent, Vector3 localPos, Vector3 localEuler, Vector3 localScale, Material mat)
+        {
+            var go = GameObject.CreatePrimitive(primitive);
+            go.name = partName;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localRotation = Quaternion.Euler(localEuler);
+            go.transform.localScale = localScale;
+            var col = go.GetComponent<Collider>();
+            if (col != null) Destroy(col);
+            var mr = go.GetComponent<MeshRenderer>();
+            if (mr != null && mat != null) mr.sharedMaterial = mat;
         }
 
         private void UpdateActiveWeaponMagVisual()
@@ -1111,7 +1264,8 @@ namespace Combat
         {
             if (_tacticalSightLine == null) return;
             var playing = GameManager.Instance == null || GameManager.Instance.CurrentState == GameState.Playing;
-            if (!IsAimingDownSights || IsReloading || !playing)
+            var peqActive = HasGunsmithMods && _gunsmithOptic == 2 && PlayerController.Instance != null && (PlayerController.Instance.IsNvgActive || IsAimingDownSights);
+            if ((!IsAimingDownSights && !peqActive) || IsReloading || !playing)
             {
                 _tacticalSightLine.enabled = false;
                 return;
@@ -1120,7 +1274,7 @@ namespace Combat
             SyncMuzzlePointToActiveTip();
             var origin = GetMuzzlePosition(_lastAimDirection);
             var aimFwd = ResolveMuzzleFireDirection(origin, _lastAimDirection, _lastExactAimWorldPoint);
-            var range = CurrentWeapon == WeaponType.PlasmaRailgun ? 24f : 12.5f;
+            var range = peqActive ? 18f : (CurrentWeapon == WeaponType.Mk14Ebr ? 24f : 12.5f);
             var endPoint = origin + aimFwd * range;
 
             var hitCount = Physics.RaycastNonAlloc(origin, aimFwd, SightRayBuffer, range, Projectile.GetCombatHitLayerMask(), QueryTriggerInteraction.Ignore);
@@ -1137,9 +1291,18 @@ namespace Combat
                 }
             }
 
-            var col = CurrentWeapon == WeaponType.PlasmaRailgun
-                ? new Color(Palette.RailgunCyan.r, Palette.RailgunCyan.g, Palette.RailgunCyan.b, 0.72f)
-                : new Color(1f, 0.28f, 0.22f, 0.42f);
+            Color col;
+            if (peqActive)
+            {
+                var nvgOn = PlayerController.Instance != null && PlayerController.Instance.IsNvgActive;
+                col = new Color(Palette.NvgPhosphor.r, Palette.NvgPhosphor.g, Palette.NvgPhosphor.b, nvgOn ? 0.78f : 0.48f);
+            }
+            else
+            {
+                col = CurrentWeapon == WeaponType.Mk14Ebr
+                    ? new Color(Palette.RailgunCyan.r, Palette.RailgunCyan.g, Palette.RailgunCyan.b, 0.72f)
+                    : new Color(1f, 0.28f, 0.22f, 0.42f);
+            }
             _tacticalSightLine.startColor = col;
             _tacticalSightLine.endColor = new Color(col.r, col.g, col.b, 0.12f);
             _tacticalSightLine.SetPosition(0, origin);
@@ -1173,17 +1336,6 @@ namespace Combat
             SetAimInput(flatAimDirection, exactAimWorldPoint);
 
             if (!triggerHeld)
-            {
-                _burstTriggerLatched = false;
-                _an94HyperburstReady = true;
-                if (CurrentWeapon == WeaponType.An94Abakan && QueuedFollowupShots == 0)
-                {
-                    _fireCooldown = Mathf.Min(_fireCooldown, 0.055f);
-                }
-                return false;
-            }
-
-            if (CurrentWeapon == WeaponType.M16A4Burst && (_burstTriggerLatched || QueuedFollowupShots > 0))
             {
                 return false;
             }
@@ -1224,7 +1376,15 @@ namespace Combat
 
             var dmgScale = _permanentDamageMult;
             var activeCfg = GetWeaponConfig(wIdx);
-            var decoratedStats = _activeAttachments.Count > 0 ? GetActiveWeaponStats() : null;
+            var decoratedStats = HasAnyDecoratedStats ? GetActiveWeaponStats() : null;
+            var suppressed = IsCurrentWeaponSuppressed;
+            var apPierceBonus = IsUsingArmorPiercingAmmo ? 1 : 0;
+            var subsonic = IsUsingSubsonicAmmo;
+            var noiseRadius = suppressed ? (subsonic ? 0f : 7.5f) : 22f;
+            if (noiseRadius > 0.1f)
+            {
+                Enemies.EnemySpawner.Instance?.NotifyPlayerGunshotNoise(spawnPos, noiseRadius);
+            }
             float CfgInterval(float fallback) => decoratedStats != null ? decoratedStats.FireInterval : (activeCfg != null && activeCfg.fireInterval > 0.01f ? activeCfg.fireInterval : fallback);
             float CfgDmg(float fallback) => decoratedStats != null ? decoratedStats.Damage : (activeCfg != null && activeCfg.damage > 0.1f ? activeCfg.damage : fallback);
             float CfgSpd(float fallback) => decoratedStats != null ? decoratedStats.ProjectileSpeed : (activeCfg != null && activeCfg.projectileSpeed > 1f ? activeCfg.projectileSpeed : fallback);
@@ -1232,7 +1392,7 @@ namespace Combat
 
             switch (CurrentWeapon)
             {
-                case WeaponType.ScatterShotgun:
+                case WeaponType.M870:
                 {
                     _fireCooldown = CfgInterval(0.48f);
                     var pellets = CfgPellets(8);
@@ -1258,14 +1418,14 @@ namespace Combat
                     FeelManager.Instance?.TriggerCameraShake(0.16f);
                     characterMotion?.TriggerSquash(new Vector3(1.03f, 0.98f, 0.97f), 0.09f);
                     characterMotion?.TriggerWeaponRecoil(new Vector3(0f, 0.014f, -0.092f), 11.5f);
-                    AudioManager.Instance?.PlayWeaponFire(WeaponType.ScatterShotgun, 0.98f, 0.68f);
+                    AudioManager.Instance?.PlayWeaponFire(WeaponType.M870, 0.98f, 0.68f);
                     break;
                 }
-                case WeaponType.PlasmaRailgun:
+                case WeaponType.Mk14Ebr:
                 {
                     _fireCooldown = CfgInterval(0.44f);
                     var slugDmg = CfgDmg(102f) * dmgScale;
-                    var shotDir = ApplySpreadToDirection(dir, WeaponType.PlasmaRailgun);
+                    var shotDir = ApplySpreadToDirection(dir, WeaponType.Mk14Ebr);
                     SpawnBolt(spawnPos, Quaternion.LookRotation(shotDir, Vector3.up), CfgSpd(64f), slugDmg, 1.20f, 3, 0f, Palette.RailgunCyan, new Vector3(0.036f, 0.88f, 0.036f), IsAimingDownSights);
                     CurrentSpreadBloom = Mathf.Min(6.5f, CurrentSpreadBloom + 0.55f);
                     GetActiveEjectionPort(out var portPos, out var ejectRight);
@@ -1274,14 +1434,14 @@ namespace Combat
                     FeelManager.Instance?.TriggerCameraShake(0.20f);
                     characterMotion?.TriggerSquash(new Vector3(1.03f, 0.98f, 0.97f), 0.09f);
                     characterMotion?.TriggerWeaponRecoil(new Vector3(0f, 0.012f, -0.088f), 10.5f);
-                    AudioManager.Instance?.PlayWeaponFire(WeaponType.PlasmaRailgun, 1.0f, 0.65f);
+                    AudioManager.Instance?.PlayWeaponFire(WeaponType.Mk14Ebr, 1.0f, 0.65f);
                     break;
                 }
-                case WeaponType.HellfireLauncher:
+                case WeaponType.CarlGustaf:
                 {
                     _fireCooldown = CfgInterval(0.68f);
                     var rocketDmg = CfgDmg(155f) * dmgScale;
-                    var shotDir = ApplySpreadToDirection(dir, WeaponType.HellfireLauncher);
+                    var shotDir = ApplySpreadToDirection(dir, WeaponType.CarlGustaf);
                     var rot = Quaternion.LookRotation(shotDir, Vector3.up);
                     // PG-7VL 2-stage rocket: launches at 19 m/s with rear venturi backblast, accelerating in flight up to 46 m/s
                     SpawnBolt(spawnPos, rot, CfgSpd(19f), rocketDmg, 1.7f, 0, 3.50f * _blastScaleMult, Palette.RocketOrange, new Vector3(0.095f, 0.34f, 0.095f), false, 0f, true, acceleration: 34f, maxSpeed: 46f);
@@ -1291,65 +1451,14 @@ namespace Combat
                     FeelManager.Instance?.TriggerCameraShake(0.22f);
                     characterMotion?.TriggerSquash(new Vector3(1.03f, 0.98f, 0.97f), 0.10f);
                     characterMotion?.TriggerWeaponRecoil(new Vector3(0f, 0.015f, -0.105f), 12f);
-                    AudioManager.Instance?.PlayWeaponFire(WeaponType.HellfireLauncher, 0.88f, 0.70f);
+                    AudioManager.Instance?.PlayWeaponFire(WeaponType.CarlGustaf, 0.88f, 0.70f);
                     break;
                 }
-                case WeaponType.An94Abakan:
-                {
-                    if (_an94HyperburstReady)
-                    {
-                        _an94HyperburstReady = false;
-                        var burstRoundDmg = (CfgDmg(24f) + 8f) * dmgScale;
-                        var shotDir = ApplySpreadToDirection(dir, WeaponType.An94Abakan);
-                        var burstSpeed = CfgSpd(46f);
-                        // Lock Round 1 vector so Round 2 leaves the reciprocating barrel 0.033s later on the exact same trajectory (before shoulder recoil acts)
-                        _queuedFollowupWeapon = WeaponType.An94Abakan;
-                        _queuedFollowupDirection = shotDir;
-                        SpawnBolt(spawnPos, Quaternion.LookRotation(shotDir, Vector3.up), burstSpeed, burstRoundDmg, 1.35f, 0, 0f, Palette.RailgunCyan, new Vector3(0.028f, 0.52f, 0.028f), false);
-                        GetActiveEjectionPort(out var portPos, out var ejectRight);
-                        DroppedMagazine.SpawnShellCasing(portPos, ejectRight);
-
-                        var followups = Mathf.Min(1, _ammoInMag[wIdx]);
-                        if (followups > 0)
-                        {
-                            QueuedFollowupShots = followups;
-                            _queuedFollowupInterval = 0.033f;
-                            _queuedFollowupTimer = _queuedFollowupInterval;
-                            _queuedFollowupDamage = burstRoundDmg;
-                        }
-                        else if (_ammoInMag[wIdx] <= 0)
-                        {
-                            StartReload(quiet: false);
-                        }
-                        _fireCooldown = CfgInterval(0.133f);
-
-                        VFXManager.Instance?.Play(VfxKind.MuzzleFlash, spawnPos, Palette.RailgunCyan);
-                        characterMotion?.TriggerSquash(new Vector3(1.015f, 0.99f, 0.985f), 0.05f);
-                        characterMotion?.TriggerWeaponRecoil(new Vector3(0f, 0.001f, -0.018f), 0f);
-                        AudioManager.Instance?.PlayWeaponFire(WeaponType.An94Abakan, 1.04f, 0.56f);
-                    }
-                    else
-                    {
-                        var autoDmg = CfgDmg(24f) * dmgScale;
-                        _fireCooldown = 0.096f;
-                        var shotDir = ApplySpreadToDirection(dir, WeaponType.An94Abakan);
-                        SpawnBolt(spawnPos, Quaternion.LookRotation(shotDir, Vector3.up), CfgSpd(42f), autoDmg, 1.35f, 0, 0f, Palette.Accent, new Vector3(0.028f, 0.48f, 0.028f), false);
-                        CurrentSpreadBloom = Mathf.Min(6.5f, CurrentSpreadBloom + 0.72f);
-                        GetActiveEjectionPort(out var portPos, out var ejectRight);
-                        DroppedMagazine.SpawnShellCasing(portPos, ejectRight);
-                        VFXManager.Instance?.Play(VfxKind.MuzzleFlash, spawnPos, Palette.Accent);
-                        FeelManager.Instance?.TriggerCameraShake(0.05f);
-                        characterMotion?.TriggerSquash(new Vector3(1.02f, 0.99f, 0.98f), 0.06f);
-                        characterMotion?.TriggerWeaponRecoil(new Vector3(0f, 0.005f, -0.052f), 5.8f);
-                        AudioManager.Instance?.PlayWeaponFire(WeaponType.An94Abakan, 0.96f, 0.50f);
-                    }
-                    break;
-                }
-                case WeaponType.VectorSmg:
+                case WeaponType.KrissVector:
                 {
                     _fireCooldown = CfgInterval(0.050f);
                     var smgDmg = CfgDmg(18f) * dmgScale;
-                    var shotDir = ApplySpreadToDirection(dir, WeaponType.VectorSmg);
+                    var shotDir = ApplySpreadToDirection(dir, WeaponType.KrissVector);
                     var rot = Quaternion.LookRotation(shotDir, Vector3.up);
                     SpawnBolt(spawnPos, rot, CfgSpd(36f), smgDmg, 0.78f, 0, 0f, Palette.Accent, new Vector3(0.024f, 0.34f, 0.024f), false);
                     CurrentSpreadBloom = Mathf.Min(6.5f, CurrentSpreadBloom + 0.52f);
@@ -1360,7 +1469,7 @@ namespace Combat
                     characterMotion?.TriggerSquash(new Vector3(1.015f, 0.99f, 0.985f), 0.05f);
                     // KRISS Super V counter-mass drives bolt downward into grip -> minimal muzzle climb
                     characterMotion?.TriggerWeaponRecoil(new Vector3(0f, -0.005f, -0.036f), 0.75f);
-                    AudioManager.Instance?.PlayWeaponFire(WeaponType.VectorSmg, 1.02f, 0.46f);
+                    AudioManager.Instance?.PlayWeaponFire(WeaponType.KrissVector, 1.02f, 0.46f);
                     break;
                 }
                 case WeaponType.M249Saw:
@@ -1385,11 +1494,11 @@ namespace Combat
                     AudioManager.Instance?.PlayWeaponFire(WeaponType.M249Saw, isTracer ? 1.04f : 0.96f, 0.58f);
                     break;
                 }
-                case WeaponType.M32Launcher:
+                case WeaponType.M32Mgl:
                 {
                     _fireCooldown = CfgInterval(0.46f);
                     var shellDmg = CfgDmg(108f) * dmgScale;
-                    var shotDir = ApplySpreadToDirection(dir, WeaponType.M32Launcher);
+                    var shotDir = ApplySpreadToDirection(dir, WeaponType.M32Mgl);
                     var rot = Quaternion.LookRotation(shotDir, Vector3.up);
                     SpawnBolt(spawnPos, rot, CfgSpd(23f), shellDmg, 1.15f, 0, 3.65f * _blastScaleMult, Palette.C4Amber, new Vector3(0.09f, 0.24f, 0.09f), false, 8.5f, true);
                     CurrentSpreadBloom = Mathf.Min(6.5f, CurrentSpreadBloom + 0.75f);
@@ -1397,69 +1506,15 @@ namespace Combat
                     FeelManager.Instance?.TriggerCameraShake(0.18f);
                     characterMotion?.TriggerSquash(new Vector3(1.03f, 0.98f, 0.97f), 0.09f);
                     characterMotion?.TriggerWeaponRecoil(new Vector3(0f, 0.014f, -0.096f), 11.0f);
-                    AudioManager.Instance?.PlayWeaponFire(WeaponType.M32Launcher, 1.06f, 0.66f);
+                    AudioManager.Instance?.PlayWeaponFire(WeaponType.M32Mgl, 1.06f, 0.66f);
                     break;
                 }
-                case WeaponType.M16A4Burst:
-                {
-                    _burstTriggerLatched = true;
-                    _fireCooldown = CfgInterval(0.24f);
-                    var burstDmg = CfgDmg(30f) * dmgScale;
-                    var shotDir = ApplySpreadToDirection(dir, WeaponType.M16A4Burst);
-                    _queuedFollowupWeapon = WeaponType.M16A4Burst;
-                    _queuedFollowupDirection = shotDir;
-                    _queuedFollowupDamage = burstDmg;
-                    var m16Followups = Mathf.Min(2, _ammoInMag[wIdx]);
-                    if (m16Followups > 0)
-                    {
-                        QueuedFollowupShots = m16Followups;
-                        _queuedFollowupInterval = 0.044f;
-                        _queuedFollowupTimer = _queuedFollowupInterval;
-                    }
-                    else if (_ammoInMag[wIdx] <= 0)
-                    {
-                        StartReload(quiet: false);
-                    }
-
-                    SpawnBolt(spawnPos, Quaternion.LookRotation(shotDir, Vector3.up), CfgSpd(52f), burstDmg, 1.50f, 0, 0f, Palette.Accent, new Vector3(0.028f, 0.54f, 0.028f), false);
-                    CurrentSpreadBloom = Mathf.Min(6.5f, CurrentSpreadBloom + 0.35f);
-                    GetActiveEjectionPort(out var portPos, out var ejectRight);
-                    DroppedMagazine.SpawnShellCasing(portPos, ejectRight);
-                    VFXManager.Instance?.Play(VfxKind.MuzzleFlash, spawnPos, Palette.Accent);
-                    FeelManager.Instance?.TriggerCameraShake(0.05f);
-                    characterMotion?.TriggerSquash(new Vector3(1.02f, 0.99f, 0.985f), 0.05f);
-                    characterMotion?.TriggerWeaponRecoil(new Vector3(0f, 0.004f, -0.045f), 3.8f);
-                    AudioManager.Instance?.PlayWeaponFire(WeaponType.M16A4Burst, 1.08f, 0.56f);
-                    break;
-                }
-                case WeaponType.Xm25Airburst:
-                {
-                    _fireCooldown = CfgInterval(0.42f);
-                    var smartDmg = CfgDmg(94f) * dmgScale;
-                    var shotDir = ApplySpreadToDirection(dir, WeaponType.Xm25Airburst);
-                    var rot = Quaternion.LookRotation(shotDir, Vector3.up);
-                    SpawnBolt(
-                        spawnPos, rot, CfgSpd(34f), smartDmg, 1.65f, 0, 3.15f * _blastScaleMult,
-                        Palette.RailgunCyan, new Vector3(0.068f, 0.30f, 0.068f), true,
-                        gravityArc: 0f, hasSmokeTrail: true,
-                        acceleration: 0f, maxSpeed: 0f,
-                        ricochetCount: 1, proximityAirburstRadius: 2.35f);
-                    CurrentSpreadBloom = Mathf.Min(6.5f, CurrentSpreadBloom + 0.45f);
-                    GetActiveEjectionPort(out var portPos, out var ejectRight);
-                    DroppedMagazine.SpawnShellCasing(portPos, ejectRight);
-                    VFXManager.Instance?.Play(VfxKind.MuzzleFlash, spawnPos, Palette.RailgunCyan);
-                    FeelManager.Instance?.TriggerCameraShake(0.14f);
-                    characterMotion?.TriggerSquash(new Vector3(1.025f, 0.985f, 0.98f), 0.08f);
-                    characterMotion?.TriggerWeaponRecoil(new Vector3(0f, 0.010f, -0.082f), 8.2f);
-                    AudioManager.Instance?.PlayWeaponFire(WeaponType.Xm25Airburst, 1.18f, 0.64f);
-                    break;
-                }
-                case WeaponType.PulseRifle:
-                default: // [1] M4A1 Carbine (~800 RPM)
+                case WeaponType.M4A1:
+                default: // [1] M4A1 SOPMOD (~750 RPM)
                 {
                     _fireCooldown = CfgInterval(baseFireInterval);
                     var boltDmg = CfgDmg(baseDamage) * dmgScale;
-                    var shotDir = ApplySpreadToDirection(dir, WeaponType.PulseRifle);
+                    var shotDir = ApplySpreadToDirection(dir, WeaponType.M4A1);
                     SpawnBolt(spawnPos, Quaternion.LookRotation(shotDir, Vector3.up), CfgSpd(projectileSpeed), boltDmg, 1.45f, 0, 0f, Palette.Accent, new Vector3(0.028f, 0.48f, 0.028f), false);
                     CurrentSpreadBloom = Mathf.Min(6.5f, CurrentSpreadBloom + 0.70f);
                     GetActiveEjectionPort(out var portPos, out var ejectRight);
@@ -1468,7 +1523,7 @@ namespace Combat
                     FeelManager.Instance?.TriggerCameraShake(0.07f);
                     characterMotion?.TriggerSquash(new Vector3(1.025f, 0.985f, 0.98f), 0.07f);
                     characterMotion?.TriggerWeaponRecoil(new Vector3(0f, 0.006f, -0.058f), 6.2f);
-                    AudioManager.Instance?.PlayWeaponFire(WeaponType.PulseRifle, 1.0f, 0.56f);
+                    AudioManager.Instance?.PlayWeaponFire(WeaponType.M4A1, 1.0f, 0.56f, suppressed);
                     break;
                 }
             }
@@ -1499,7 +1554,7 @@ namespace Combat
             UIManager.Instance?.UpdateAmmoHud(_ammoInMag[wIdx], GetEffectiveMagCapacity(wIdx), _reloadTimer > 0f, ReloadProgress);
 
             SyncMuzzlePointToActiveTip();
-            if (_queuedFollowupWeapon == WeaponType.M16A4Burst)
+            if (_queuedFollowupWeapon == WeaponType.M4A1)
             {
                 var roundDir = GetFlatBarrelForward();
                 var spawnPos = GetMuzzlePosition(roundDir);
@@ -1513,7 +1568,7 @@ namespace Combat
                 VFXManager.Instance?.Play(VfxKind.MuzzleFlash, spawnPos, boltTint);
                 FeelManager.Instance?.TriggerCameraShake(isFinalBurstRound ? 0.08f : 0.05f);
                 characterMotion?.TriggerWeaponRecoil(new Vector3(0f, 0.004f, -0.048f), isFinalBurstRound ? 5.5f : 3.5f);
-                AudioManager.Instance?.PlayWeaponFire(WeaponType.M16A4Burst, isFinalBurstRound ? 1.14f : 1.09f, 0.54f);
+                AudioManager.Instance?.PlayWeaponFire(WeaponType.M4A1, isFinalBurstRound ? 1.14f : 1.09f, 0.54f);
             }
             else
             {
@@ -1530,7 +1585,7 @@ namespace Combat
                 VFXManager.Instance?.Play(VfxKind.MuzzleFlash, spawnPos, Palette.RailgunCyan);
                 FeelManager.Instance?.TriggerCameraShake(0.07f);
                 characterMotion?.TriggerWeaponRecoil(new Vector3(0f, 0.008f, -0.068f), 7.2f);
-                AudioManager.Instance?.PlayWeaponFire(WeaponType.An94Abakan, 1.16f, 0.55f);
+                AudioManager.Instance?.PlayWeaponFire(WeaponType.M4A1, 1.16f, 0.55f);
             }
 
             if (_ammoInMag[wIdx] <= 0 && QueuedFollowupShots == 0)
@@ -1563,6 +1618,14 @@ namespace Combat
             fwd.y = 0f;
             if (fwd.sqrMagnitude > 0.0001f) LastFiredDirection = fwd.normalized;
             ModernWarfareDirector.Instance?.NotifyPlayerFired(pos);
+            if (IsCurrentWeaponSuppressed && IsUsingSubsonicAmmo)
+            {
+                tint = Color.Lerp(tint, Palette.Gunmetal, 0.55f);
+            }
+            if (IsUsingArmorPiercingAmmo)
+            {
+                pierce += 1;
+            }
             Projectile.Spawn(pos, rot, spd, dmg, lifetime, pierce, aoe, false, tint, scale, crit, gravityArc, hasSmokeTrail, acceleration, maxSpeed, ricochetCount, proximityAirburstRadius);
         }
 

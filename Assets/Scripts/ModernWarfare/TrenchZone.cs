@@ -16,7 +16,7 @@ namespace ModernWarfare
 
         public void Initialize(Vector3 worldPos, float yawDeg, float length = 7.0f, float width = 2.8f)
         {
-            transform.position = new Vector3(worldPos.x, 0.01f, worldPos.z);
+            transform.position = new Vector3(worldPos.x, 0.006f, worldPos.z);
             transform.rotation = Quaternion.Euler(0f, yawDeg, 0f);
             HalfExtents = new Vector2(length * 0.5f, width * 0.5f);
 
@@ -36,8 +36,8 @@ namespace ModernWarfare
             floor.transform.SetParent(transform, false);
             var fc = floor.GetComponent<Collider>();
             if (fc != null) Destroy(fc);
-            floor.transform.localPosition = new Vector3(0f, 0.015f, 0f);
-            floor.transform.localScale = new Vector3(length, 0.03f, width);
+            floor.transform.localPosition = new Vector3(0f, 0.008f, 0f);
+            floor.transform.localScale = new Vector3(length, 0.016f, width);
             var fmr = floor.GetComponent<MeshRenderer>();
             fmr.sharedMaterial = _woodMat;
             fmr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;

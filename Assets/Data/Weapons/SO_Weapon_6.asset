@@ -14,26 +14,26 @@ MonoBehaviour:
   m_EditorClassIdentifier: FPS.Runtime::Data.WeaponDefinitionSO
   weaponId: 6
   weaponType: 6
-  displayName: M249 SAW
-  caliberLabel: 5.56x45 SAW
-  reloadStyle: 3
-  magazineCapacity: 100
-  reloadDuration: 2.15
-  fireInterval: 0.082
-  damage: 27
+  displayName: M32A1 MGL
+  caliberLabel: 40mm Rotary
+  reloadStyle: 4
+  magazineCapacity: 6
+  reloadDuration: 1.8
+  fireInterval: 0.46
+  damage: 108
   projectilesPerShot: 1
-  projectileSpeed: 42
-  baseSpreadDeg: 2.4
-  moveSpeedMultiplier: 0.91
+  projectileSpeed: 23
+  baseSpreadDeg: 0.8
+  moveSpeedMultiplier: 0.95
   hudTitle: M249 SAW
   barShortLabel: M249
   shortTag: 5.56 SAW
   caliberModeDescription: "5.56x45 NATO \xB7 800 RPM"
-  unlockCostCredits: 380
+  unlockCostCredits: 0
   burstFollowupCount: 0
   burstFollowupInterval: 0.044
   pierceCount: 0
-  explosionRadius: 0
+  explosionRadius: 3.65
   proximityAirburstRadius: 0
   ricochetCount: 0
   gravityArc: 0

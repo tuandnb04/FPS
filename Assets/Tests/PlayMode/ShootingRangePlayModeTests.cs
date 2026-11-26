@@ -56,13 +56,13 @@ namespace FPS.Tests.PlayMode
             Assert.AreEqual(GameState.Playing, GameManager.Instance.CurrentState, "ShootingRange should enter Playing state immediately without title screen.");
             Assert.IsTrue(ShootingRangeController.IsShootingRangeActive, "Expected active ShootingRangeController.");
 
-            Assert.AreEqual(SaveManager.WeaponCount, WeaponPickupStand.ActiveStands.Count, "Expected all 10 interactive weapon pickup stands.");
+            Assert.AreEqual(SaveManager.WeaponCount, WeaponPickupStand.ActiveStands.Count, "Expected all 7 interactive weapon pickup stands.");
             var standIndices = new HashSet<int>();
             foreach (var stand in WeaponPickupStand.ActiveStands)
             {
                 standIndices.Add(stand.WeaponIndex);
             }
-            Assert.AreEqual(SaveManager.WeaponCount, standIndices.Count, "Expected unique weapon indices 0..9 across pickup stands.");
+            Assert.AreEqual(SaveManager.WeaponCount, standIndices.Count, "Expected unique weapon indices 0..6 across pickup stands.");
 
             Assert.GreaterOrEqual(ShootingRangeTarget.ActiveTargets.Count, 12, "Expected shooting range targets across all 4 lanes.");
 

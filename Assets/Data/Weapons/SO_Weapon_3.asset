@@ -14,26 +14,26 @@ MonoBehaviour:
   m_EditorClassIdentifier: FPS.Runtime::Data.WeaponDefinitionSO
   weaponId: 3
   weaponType: 3
-  displayName: RPG-7V2
-  caliberLabel: 85mm PG-7V
+  displayName: M3 CARL GUSTAF
+  caliberLabel: 84mm HEAT 751
   reloadStyle: 2
   magazineCapacity: 4
   reloadDuration: 1.55
   fireInterval: 0.68
-  damage: 155
+  damage: 165
   projectilesPerShot: 1
-  projectileSpeed: 19
-  baseSpreadDeg: 0.65
+  projectileSpeed: 21
+  baseSpreadDeg: 0.6
   moveSpeedMultiplier: 0.94
   hudTitle: RPG-7 HEAT
   barShortLabel: RPG7
   shortTag: 85MM HEAT
   caliberModeDescription: "5.56x45 NATO \xB7 800 RPM"
-  unlockCostCredits: 420
+  unlockCostCredits: 0
   burstFollowupCount: 0
   burstFollowupInterval: 0.044
   pierceCount: 0
-  explosionRadius: 3.5
+  explosionRadius: 3.65
   proximityAirburstRadius: 0
   ricochetCount: 0
   gravityArc: 0

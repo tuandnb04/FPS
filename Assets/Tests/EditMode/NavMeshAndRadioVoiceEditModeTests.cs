@@ -125,5 +125,75 @@ namespace FPS.Tests.EditMode
                 }
             }
         }
+
+        [Test]
+        public void All5Missions_HaveContinuousFloorUnderBothBlastGates_AndFlushHelipads()
+        {
+            try
+            {
+                foreach (var scenePath in CampaignScenePaths)
+                {
+                    EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
+
+                    var floorRoot = GameObject.Find("ArenaFloor");
+                    Assert.IsNotNull(floorRoot, $"ArenaFloor missing in {scenePath}");
+                    var floorColliders = floorRoot.GetComponentsInChildren<BoxCollider>(true);
+                    Assert.Greater(floorColliders.Length, 0, $"Expected floor BoxColliders in {scenePath}");
+
+                    string[] gateNames = { "GateDivider_Act1", "GateDivider_Act2" };
+                    foreach (var gateName in gateNames)
+                    {
+                        var gate = GameObject.Find(gateName);
+                        Assert.IsNotNull(gate, $"{gateName} missing in {scenePath}");
+                        var leafLeft = gate.transform.Find(gateName + "_LeafLeft");
+                        var leafRight = gate.transform.Find(gateName + "_LeafRight");
+                        Assert.IsNotNull(leafLeft, $"{gateName}_LeafLeft missing in {scenePath}");
+                        Assert.IsNotNull(leafRight, $"{gateName}_LeafRight missing in {scenePath}");
+
+                        var gateX = (leafLeft.position.x + leafRight.position.x) * 0.5f;
+                        var gateZ = (leafLeft.position.z + leafRight.position.z) * 0.5f;
+
+                        for (var dz = -4.0f; dz <= 4.0f; dz += 0.5f)
+                        {
+                            for (var dx = -2.0f; dx <= 2.0f; dx += 2.0f)
+                            {
+                                var ray = new Ray(new Vector3(gateX + dx, 1.0f, gateZ + dz), Vector3.down);
+                                var hitFloor = false;
+                                var hitY = float.MinValue;
+                                foreach (var fc in floorColliders)
+                                {
+                                    if (fc != null && fc.Raycast(ray, out var hit, 2.5f))
+                                    {
+                                        hitFloor = true;
+                                        if (hit.point.y > hitY) hitY = hit.point.y;
+                                    }
+                                }
+                                Assert.IsTrue(hitFloor, $"Floor gap under {gateName} at ({gateX + dx:F1}, {gateZ + dz:F1}) in {scenePath}");
+                                Assert.LessOrEqual(Mathf.Abs(hitY), 0.05f, $"Floor height {hitY:F3} out of range under {gateName} in {scenePath}");
+                            }
+                        }
+
+                        float[] navOffsets = { -2.5f, -1.0f, 0f, 1.0f, 2.5f };
+                        foreach (var dz in navOffsets)
+                        {
+                            var ok = NavMesh.SamplePosition(new Vector3(gateX, 0f, gateZ + dz), out _, 0.9f, NavMesh.AllAreas);
+                            Assert.IsTrue(ok, $"NavMesh gap under {gateName} at z={gateZ + dz:F1} in {scenePath}");
+                        }
+                    }
+
+                    var helipad = GameObject.Find("NorthHelipad_LZ") ?? GameObject.Find("NorthFreightLift");
+                    if (helipad != null)
+                    {
+                        var padCol = helipad.GetComponent<BoxCollider>();
+                        Assert.IsNotNull(padCol, $"{helipad.name} missing BoxCollider in {scenePath}");
+                        Assert.LessOrEqual(padCol.bounds.max.y, 0.04f, $"{helipad.name} top {padCol.bounds.max.y:F3} must be <= 0.04m so floor rings never clip underneath in {scenePath}");
+                    }
+                }
+            }
+            finally
+            {
+                EditorSceneManager.OpenScene("Assets/Scenes/Mission01_BorderOutpost.unity", OpenSceneMode.Single);
+            }
+        }
     }
 }

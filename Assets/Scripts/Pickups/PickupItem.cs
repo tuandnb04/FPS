@@ -111,7 +111,7 @@ namespace Pickups
             var dt = Time.deltaTime;
             if (dt <= 0f) return;
 
-            _spinAngle += 32f * dt;
+            _spinAngle += 18f * dt;
             if (_visualTransform != null)
             {
                 _visualTransform.localPosition = _baseLocalVisualPos;
@@ -123,15 +123,8 @@ namespace Pickups
             var toPlayer = player.transform.position - transform.position;
             toPlayer.y = 0f;
             var dist = toPlayer.magnitude;
-            var pullRadius = 3.6f + player.PickupMagnetBonus;
 
-            if (dist < pullRadius && dist > 0.01f)
-            {
-                var pullSpeed = Mathf.Lerp(15f, 5f, dist / pullRadius);
-                transform.position += toPlayer.normalized * (pullSpeed * dt);
-            }
-
-            if (dist <= 0.95f)
+            if (dist <= 1.35f)
             {
                 Collect(player);
             }
@@ -163,17 +156,19 @@ namespace Pickups
                     break;
                 case PickupKind.CreditCoin:
                 {
-                    var gained = Mathf.Max(1, Mathf.RoundToInt(_creditValue * player.CreditMultiplier));
-                    GameManager.Instance?.AddRunCredits(gained);
-                    FeelManager.Instance?.OnCreditCollected(transform.position, gained);
+                    player.Weapon?.AddReserveAmmoPercent(0.15f);
+                    player.AddArmorAndTrauma(12f);
+                    AudioManager.Instance?.PlayPickupBlip();
+                    FeelManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.7f, "FIELD POUCH // +AMMO +PLATE", Palette.NvgGreen);
                     break;
                 }
                 case PickupKind.MunitionCache:
                     player.Weapon?.InstantRefillCurrentMagazine();
+                    player.Weapon?.AddReserveAmmoPercent(0.25f);
                     player.AddFragGrenades(1);
                     player.AddArmorAndTrauma(15f);
                     AudioManager.Instance?.PlayPickupBlip();
-                    FeelManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.7f, "RESUPPLY // +MAG +FRAG +ARMOR", Palette.NvgGreen);
+                    FeelManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.7f, "RESUPPLY // +AMMO +FRAG +PLATE", Palette.NvgGreen);
                     break;
             }
 

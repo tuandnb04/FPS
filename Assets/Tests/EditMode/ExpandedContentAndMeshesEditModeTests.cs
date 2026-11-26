@@ -12,15 +12,18 @@ namespace FPS.Tests.EditMode
         [Test]
         public void Arsenal_IntelCatalog_AndProBuilderHardSurfaceAssets_AreComplete()
         {
-            Assert.AreEqual(10, SaveManager.WeaponCount, "Expected 10 tactical weapons including M16A4 Burst and XM25 Airburst.");
+            Assert.AreEqual(7, SaveManager.WeaponCount, "Expected 7 tactical JSOC weapons.");
             Assert.AreEqual(5, StoryDirector.CampaignMissionCount, "Expected 5-Act campaign progression.");
             Assert.AreEqual(8, StoryDirector.FinalCampaignStage, "Expected 8 tactical stages per campaign act.");
             Assert.AreEqual(15, StoryDirector.IntelCatalog.Length, "Expected 15 campaign blackbox logs (3 per act across 5 acts).");
             Assert.AreEqual(4, (int)BossBehaviorKind.ChenOverwatch);
-            Assert.AreEqual(6, (int)WeaponType.M249Saw);
-            Assert.AreEqual(7, (int)WeaponType.M32Launcher);
-            Assert.AreEqual(8, (int)WeaponType.M16A4Burst);
-            Assert.AreEqual(9, (int)WeaponType.Xm25Airburst);
+            Assert.AreEqual(0, (int)WeaponType.M4A1);
+            Assert.AreEqual(1, (int)WeaponType.M870);
+            Assert.AreEqual(2, (int)WeaponType.Mk14Ebr);
+            Assert.AreEqual(3, (int)WeaponType.CarlGustaf);
+            Assert.AreEqual(4, (int)WeaponType.KrissVector);
+            Assert.AreEqual(5, (int)WeaponType.M249Saw);
+            Assert.AreEqual(6, (int)WeaponType.M32Mgl);
 
             string[] requiredMeshes =
             {
@@ -100,16 +103,13 @@ namespace FPS.Tests.EditMode
 
             string[] unifiedProBuilderWeapons =
             {
-                "Assets/Models/ProBuilder/PB_Weapon_PulseRifle.asset",
-                "Assets/Models/ProBuilder/PB_Weapon_Shotgun.asset",
-                "Assets/Models/ProBuilder/PB_Weapon_Railgun.asset",
-                "Assets/Models/ProBuilder/PB_Weapon_Rocket.asset",
-                "Assets/Models/ProBuilder/PB_Weapon_AN94.asset",
-                "Assets/Models/ProBuilder/PB_Weapon_VectorSMG.asset",
+                "Assets/Models/ProBuilder/PB_Weapon_M4A1.asset",
+                "Assets/Models/ProBuilder/PB_Weapon_M870.asset",
+                "Assets/Models/ProBuilder/PB_Weapon_MK14.asset",
+                "Assets/Models/ProBuilder/PB_Weapon_CarlGustaf.asset",
+                "Assets/Models/ProBuilder/PB_Weapon_Vector.asset",
                 "Assets/Models/ProBuilder/PB_Weapon_M249.asset",
                 "Assets/Models/ProBuilder/PB_Weapon_M32.asset",
-                "Assets/Models/ProBuilder/PB_Weapon_M16A4.asset",
-                "Assets/Models/ProBuilder/PB_Weapon_XM25.asset",
                 "Assets/Models/ProBuilder/PB_Weapon_AK74.asset",
                 "Assets/Models/ProBuilder/PB_Weapon_PKM.asset",
                 "Assets/Models/ProBuilder/PB_SniperOpticRifle.asset"
@@ -122,22 +122,16 @@ namespace FPS.Tests.EditMode
                 Assert.Greater(pm.bounds.size.z, pm.bounds.size.y, $"Unified weapon {pbPath} must orient barrel forward along +Z.");
             }
 
-            var pbRailgun = AssetDatabase.LoadAssetAtPath<Mesh>("Assets/Models/ProBuilder/PB_Weapon_Railgun.asset");
-            var pbPulse = AssetDatabase.LoadAssetAtPath<Mesh>("Assets/Models/ProBuilder/PB_Weapon_PulseRifle.asset");
-            var pbShotgun = AssetDatabase.LoadAssetAtPath<Mesh>("Assets/Models/ProBuilder/PB_Weapon_Shotgun.asset");
-            var pbAn94 = AssetDatabase.LoadAssetAtPath<Mesh>("Assets/Models/ProBuilder/PB_Weapon_AN94.asset");
-            var pbVector = AssetDatabase.LoadAssetAtPath<Mesh>("Assets/Models/ProBuilder/PB_Weapon_VectorSMG.asset");
-            var pbRpg = AssetDatabase.LoadAssetAtPath<Mesh>("Assets/Models/ProBuilder/PB_Weapon_Rocket.asset");
-            var pbM16A4 = AssetDatabase.LoadAssetAtPath<Mesh>("Assets/Models/ProBuilder/PB_Weapon_M16A4.asset");
-            var pbXm25 = AssetDatabase.LoadAssetAtPath<Mesh>("Assets/Models/ProBuilder/PB_Weapon_XM25.asset");
-            Assert.GreaterOrEqual(pbRailgun.bounds.max.y, 0.145f, "Unified PB_Weapon_Railgun MK14 EBR must have telescopic optic.");
-            Assert.LessOrEqual(pbPulse.bounds.max.y, 0.120f, "Unified PB_Weapon_PulseRifle must use iron sights only.");
-            Assert.LessOrEqual(pbShotgun.bounds.max.y, 0.105f, "Unified PB_Weapon_Shotgun must use iron sights only.");
-            Assert.LessOrEqual(pbAn94.bounds.max.y, 0.095f, "Unified PB_Weapon_AN94 must use iron sights only.");
-            Assert.LessOrEqual(pbVector.bounds.max.y, 0.115f, "Unified PB_Weapon_VectorSMG must use iron sights only.");
-            Assert.LessOrEqual(pbRpg.bounds.max.y, 0.125f, "Unified PB_Weapon_Rocket must use iron sights only.");
-            Assert.LessOrEqual(pbM16A4.bounds.max.y, 0.125f, "Unified PB_Weapon_M16A4 must use carry-handle iron sights only.");
-            Assert.LessOrEqual(pbXm25.bounds.max.y, 0.125f, "Unified PB_Weapon_XM25 must use low-profile rangefinder bridge.");
+            var pbMk14 = AssetDatabase.LoadAssetAtPath<Mesh>("Assets/Models/ProBuilder/PB_Weapon_MK14.asset");
+            var pbM4 = AssetDatabase.LoadAssetAtPath<Mesh>("Assets/Models/ProBuilder/PB_Weapon_M4A1.asset");
+            var pbM870 = AssetDatabase.LoadAssetAtPath<Mesh>("Assets/Models/ProBuilder/PB_Weapon_M870.asset");
+            var pbVector = AssetDatabase.LoadAssetAtPath<Mesh>("Assets/Models/ProBuilder/PB_Weapon_Vector.asset");
+            var pbCarlGustaf = AssetDatabase.LoadAssetAtPath<Mesh>("Assets/Models/ProBuilder/PB_Weapon_CarlGustaf.asset");
+            Assert.GreaterOrEqual(pbMk14.bounds.max.y, 0.145f, "Unified PB_Weapon_MK14 must have telescopic optic.");
+            Assert.LessOrEqual(pbM4.bounds.max.y, 0.120f, "Unified PB_Weapon_M4A1 must use iron sights only.");
+            Assert.LessOrEqual(pbM870.bounds.max.y, 0.105f, "Unified PB_Weapon_M870 must use iron sights only.");
+            Assert.LessOrEqual(pbVector.bounds.max.y, 0.115f, "Unified PB_Weapon_Vector must use iron sights only.");
+            Assert.LessOrEqual(pbCarlGustaf.bounds.max.y, 0.125f, "Unified PB_Weapon_CarlGustaf must use iron sights only.");
 
             string[] detachableMags =
             {
@@ -146,7 +140,7 @@ namespace FPS.Tests.EditMode
                 "Assets/Models/ProBuilder/PB_Mag_AkCurved.asset",
                 "Assets/Models/ProBuilder/PB_Mag_VectorStick.asset",
                 "Assets/Models/ProBuilder/PB_Mag_M249Box.asset",
-                "Assets/Models/ProBuilder/PB_Mag_RpgWarhead.asset",
+                "Assets/Models/ProBuilder/PB_Mag_CarlGustafHeat.asset",
                 "Assets/Models/ProBuilder/PB_Mag_M32Cylinder.asset",
                 "Assets/Models/ProBuilder/PB_Mag_ShotgunShell.asset"
             };
@@ -175,16 +169,13 @@ namespace FPS.Tests.EditMode
 
             string[] editableWeaponPrefabs =
             {
-                "Assets/Prefabs/Weapons/Prefab_Weapon_PulseRifle.prefab",
-                "Assets/Prefabs/Weapons/Prefab_Weapon_Shotgun.prefab",
-                "Assets/Prefabs/Weapons/Prefab_Weapon_Railgun.prefab",
-                "Assets/Prefabs/Weapons/Prefab_Weapon_Rocket.prefab",
-                "Assets/Prefabs/Weapons/Prefab_Weapon_AN94.prefab",
-                "Assets/Prefabs/Weapons/Prefab_Weapon_VectorSMG.prefab",
+                "Assets/Prefabs/Weapons/Prefab_Weapon_M4A1.prefab",
+                "Assets/Prefabs/Weapons/Prefab_Weapon_M870.prefab",
+                "Assets/Prefabs/Weapons/Prefab_Weapon_MK14.prefab",
+                "Assets/Prefabs/Weapons/Prefab_Weapon_CarlGustaf.prefab",
+                "Assets/Prefabs/Weapons/Prefab_Weapon_Vector.prefab",
                 "Assets/Prefabs/Weapons/Prefab_Weapon_M249.prefab",
-                "Assets/Prefabs/Weapons/Prefab_Weapon_M32.prefab",
-                "Assets/Prefabs/Weapons/Prefab_Weapon_M16A4.prefab",
-                "Assets/Prefabs/Weapons/Prefab_Weapon_XM25.prefab"
+                "Assets/Prefabs/Weapons/Prefab_Weapon_M32.prefab"
             };
             Assert.AreEqual(10, LayerMask.NameToLayer("Pickup"), "Expected Pickup layer in slot 10.");
             Assert.AreEqual(12, LayerMask.NameToLayer("Projectile"), "Expected Projectile layer in slot 12.");
@@ -206,13 +197,10 @@ namespace FPS.Tests.EditMode
                 "Assets/Prefabs/Magazines/Prefab_Mag_Stanag.prefab",
                 "Assets/Prefabs/Magazines/Prefab_Mag_ShotgunShell.prefab",
                 "Assets/Prefabs/Magazines/Prefab_Mag_DmrBox.prefab",
-                "Assets/Prefabs/Magazines/Prefab_Mag_RpgWarhead.prefab",
-                "Assets/Prefabs/Magazines/Prefab_Mag_AkCurved.prefab",
+                "Assets/Prefabs/Magazines/Prefab_Mag_CarlGustafHeat.prefab",
                 "Assets/Prefabs/Magazines/Prefab_Mag_VectorStick.prefab",
                 "Assets/Prefabs/Magazines/Prefab_Mag_M249Box.prefab",
-                "Assets/Prefabs/Magazines/Prefab_Mag_M32Cylinder.prefab",
-                "Assets/Prefabs/Magazines/Prefab_Mag_M16Stanag.prefab",
-                "Assets/Prefabs/Magazines/Prefab_Mag_Xm25Box.prefab"
+                "Assets/Prefabs/Magazines/Prefab_Mag_M32Cylinder.prefab"
             };
             foreach (var prefabPath in editableMagPrefabs)
             {

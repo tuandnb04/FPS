@@ -29,7 +29,7 @@ MonoBehaviour:
   barShortLabel: MK14
   shortTag: 7.62 SEMI
   caliberModeDescription: "5.56x45 NATO \xB7 800 RPM"
-  unlockCostCredits: 260
+  unlockCostCredits: 0
   burstFollowupCount: 0
   burstFollowupInterval: 0.044
   pierceCount: 3

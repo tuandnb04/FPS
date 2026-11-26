@@ -20,11 +20,13 @@ namespace ModernWarfare
         private Transform _dishPivot;
         private Material _mastMat;
         private Material _ringMat;
+        private Material _ringGroundMat;
         private MeshRenderer _ringRenderer;
 
         public void Initialize(Vector3 worldPos, float jamRadius = 16f, float maxHp = 160f)
         {
-            transform.position = new Vector3(worldPos.x, 0f, worldPos.z);
+            var groundY = VFXManager.SampleGroundSurfaceY(worldPos, 1.5f);
+            transform.position = new Vector3(worldPos.x, groundY, worldPos.z);
             JamRadius = Mathf.Max(6f, jamRadius);
             MaxHp = Mathf.Max(40f, maxHp);
             CurrentHp = MaxHp;
@@ -76,14 +78,15 @@ namespace ModernWarfare
 
             var ringGo = new GameObject("EwRadiusRing");
             ringGo.transform.SetParent(transform, false);
-            ringGo.transform.localPosition = new Vector3(0f, 0.04f, 0f);
+            ringGo.transform.localPosition = new Vector3(0f, 0.044f, 0f);
             ringGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             ringGo.transform.localScale = new Vector3(JamRadius * 2f, JamRadius * 2f, 1f);
             ringGo.AddComponent<MeshFilter>().sharedMesh = VFXManager.GetOrCreateSharedQuadMesh();
             _ringRenderer = ringGo.AddComponent<MeshRenderer>();
-            var ringTexMat = Palette.CreateParticleMaterial("Mat_EwRingGroundRuntime", UISpriteFactory.GetTelegraphRingTexture());
-            ringTexMat.color = Palette.WithAlpha(Palette.BossPurple, 0.35f);
-            _ringRenderer.sharedMaterial = ringTexMat;
+            if (_ringGroundMat != null) Destroy(_ringGroundMat);
+            _ringGroundMat = Palette.CreateParticleMaterial("Mat_EwRingGroundRuntime", UISpriteFactory.GetTelegraphRingTexture());
+            _ringGroundMat.color = Palette.WithAlpha(Palette.BossPurple, 0.35f);
+            _ringRenderer.sharedMaterial = _ringGroundMat;
             _ringRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
@@ -145,6 +148,7 @@ namespace ModernWarfare
             ModernWarfareDirector.UnregisterJammer(this);
             if (_mastMat != null) Destroy(_mastMat);
             if (_ringMat != null) Destroy(_ringMat);
+            if (_ringGroundMat != null) Destroy(_ringGroundMat);
         }
     }
 }

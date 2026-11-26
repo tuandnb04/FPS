@@ -34,15 +34,46 @@ namespace UI
     {
         public static UIManager Instance { get; private set; }
 
-        private static readonly string[] WeaponNames = { "M4A1 CARBINE", "M870 SHOTGUN", "MK14 EBR", "RPG-7 HEAT", "AN-94 ABAKAN", "VECTOR .45", "M249 SAW", "M32 MGL", "M16A4 BURST", "XM25 PUNISHER" };
-        private static readonly string[] WeaponBarLabels = { "M4A1", "M870", "MK14", "RPG7", "AN94", "VEC.45", "M249", "M32", "M16A4", "XM25" };
-        private static readonly string[] WeaponShortTags = { "5.56 AUTO", "12G PUMP", "7.62 SEMI", "85MM HEAT", "2X BURST", ".45 ACP", "5.56 SAW", "40MM MGL", "3X BURST", "25MM SMART" };
-        private static readonly string[] WeaponCaliberModes = { "5.56x45 NATO · 630 RPM", "12 GAUGE · 00 BUCKSHOT", "7.62x51 AP · SEMI", "85MM PG-7V · 2-STAGE", "5.45x39 · 1800 RPM 2X", ".45 ACP · 1200 SUPER-V", "5.56x45 · TRACER BELT", "40MM · 6-SHOT ROTARY", "5.56x45 · 3-RD BURST ONLY", "25x40MM · PROX AIRBURST" };
-        private static readonly int[] WeaponCosts = { 0, 150, 260, 420, 160, 220, 380, 500, 200, 460 };
+        private static readonly string[] WeaponNames = { "M4A1 SOPMOD", "M870 BREACHER", "MK14 EBR", "M3 CARL GUSTAF", "KRISS VECTOR .45", "M249 SAW", "M32A1 MGL" };
+        private static readonly string[] WeaponBarLabels = { "M4A1", "M870", "MK14", "M3 CG", "VECTOR", "M249", "M32A1" };
+        private static readonly string[] WeaponShortTags = { "5.56 AUTO", "12G PUMP", "7.62 DMR", "84MM HEAT", ".45 ACP", "5.56 SAW", "40MM MGL" };
+        private static readonly string[] WeaponCaliberModes = { "5.56x45 NATO · 750 RPM", "12 GAUGE · 00 BUCKSHOT", "7.62x51 AP · SEMI DMR", "84MM HEAT · RECOILLESS", ".45 ACP · 1200 SUPER-V", "5.56x45 · 100-RD BELT", "40MM HE · 6-SHOT ROTARY" };
+        private static readonly int[] WeaponCosts = { 0, 0, 0, 0, 0, 0, 0 };
+        public static string GetWeaponDisplayName(int idx) => WeaponNames[Mathf.Clamp(idx, 0, WeaponNames.Length - 1)];
         private static readonly string[] SkinNames = { "RANGER OLIVE", "DESERT TAN", "NIGHT OPS" };
-        private static readonly int[] SkinCosts = { 0, 180, 280 };
-        private static readonly string[] UpgradeKeys = { "armor", "firepower", "thruster", "greed" };
-        private static readonly string[] UpgradeTitles = { "BALLISTIC PLATES (+HP/AR)", "ORDNANCE & MAGS (+DMG/CAP)", "ENDURANCE (+SPD/RELOAD)", "LOGISTICS (+REQ/MAGNET)" };
+        private static readonly int[] SkinCosts = { 0, 0, 0 };
+        private static readonly string[] LoadoutSlotTitles = { "MUZZLE", "OPTIC / LASER", "UNDERBARREL", "MAGAZINE", "AMMO TYPE", "CARRIER RIG" };
+        private static readonly string[,] LoadoutOptionNames =
+        {
+            { "FLASH HIDER (MIL-SPEC)", "SOCOM SUPPRESSOR", "HEAVY COMPENSATOR" },
+            { "RED DOT HOLO", "ACOG 4X OPTIC", "PEQ-15 IR LASER" },
+            { "MIL-SPEC RAIL", "ANGLED TACTICAL GRIP", "MATCH HAIR TRIGGER" },
+            { "STANDARD ISSUE", "EXTENDED MAG WELL", "FAST-MAG PULL TABS" },
+            { "FMJ STANDARD", "AP ARMOR-PIERCING", "SUBSONIC STEALTH" },
+            { "ASSAULT BREACHER", "RECON EW / DRONE", "HEAVY BALLISTIC" }
+        };
+        private static readonly string[,] LoadoutOptionDescs =
+        {
+            { "BALANCED MUZZLE · BASE BALLISTICS", "QUIET SHOT · -28% SPREAD, +8% VEL, -5% DMG", "+16% DMG, +14% VEL, +8% RECOIL" },
+            { "STANDARD SIGHT · BASE ADS", "+40% ADS CAMERA LOOK-AHEAD", "IR LASER IN NVG · -32% HIPFIRE SPREAD" },
+            { "STANDARD RECEIVER · BASE HANDLING", "-35% HIPFIRE SPREAD, +5% MOBILITY", "+16% FIRE RATE (SEMI & AUTO)" },
+            { "STANDARD STANAG · BASE RELOAD", "+30% MAG CAPACITY, +10% RELOAD", "-22% RELOAD TIME" },
+            { "STANDARD NATO BALL · FULL RESERVE", "PIERCES RIOT SHIELDS & BTR ARMOR (-15% RES)", "SILENT WITH SUPPRESSOR (-12% VEL)" },
+            { "50 PLATES · 3 FRAG · 3 SMOKE · +15% BLAST", "40 PLATES · 4 SMOKE · +8% SPD · -25% EW/FPV", "80 PLATES · +15 HP · 3 TRAUMA · -6% SPD" }
+        };
+        private static readonly string[,] LoadoutShortTags =
+        {
+            { "FLASH", "SUPPR", "COMP" },
+            { "HOLO", "ACOG", "PEQ15" },
+            { "RAIL", "GRIP", "MATCH" },
+            { "STD MAG", "EXT MAG", "FAST MAG" },
+            { "FMJ", "AP", "SUB" },
+            { "ASSAULT RIG", "RECON EW", "HEAVY RIG" }
+        };
+        private readonly TextMeshProUGUI[] _loadoutSubLabels = new TextMeshProUGUI[6];
+        private bool _assigningSecondaryWeapon;
+        private Button _armoryAssignSlotBtn;
+        private TextMeshProUGUI _armoryAssignSlotLabel;
 
         [Header("Screen Groups")]
         [SerializeField] private CanvasGroup titleGroup;
@@ -748,7 +779,7 @@ namespace UI
 
             return;
 
-            bool IsDeadForDisplay(string tag, int minCanonicalAct) => save.IsOperatorKia(tag) || act >= minCanonicalAct;
+            bool IsDeadForDisplay(string tag, int minCanonicalAct) => !save.IsOperatorSavedByChoice(tag) && (save.IsOperatorKia(tag) || act >= minCanonicalAct);
         }
 
         private void RefreshTitleLoadoutSummary()
@@ -756,10 +787,15 @@ namespace UI
             var save = SaveManager.EnsureInstance();
             var d = save.Data;
             var wpnIdx = Mathf.Clamp(d.selectedWeapon, 0, WeaponNames.Length - 1);
+            var secIdx = Mathf.Clamp(d.secondaryWeapon, 0, WeaponNames.Length - 1);
             var skinIdx = Mathf.Clamp(d.selectedSkin, 0, SkinNames.Length - 1);
+            var muz = LoadoutShortTags[0, Mathf.Clamp(d.muzzleMod, 0, 2)];
+            var opt = LoadoutShortTags[1, Mathf.Clamp(d.opticMod, 0, 2)];
+            var amm = LoadoutShortTags[4, Mathf.Clamp(d.ammoMod, 0, 2)];
+            var rig = LoadoutShortTags[5, Mathf.Clamp(d.rigKit, 0, 2)];
             if (titleLoadoutPreviewText != null)
             {
-                titleLoadoutPreviewText.text = $"{WeaponNames[wpnIdx]}  //  {WeaponCaliberModes[wpnIdx]}\nCAMO RIG: {SkinNames[skinIdx]}";
+                titleLoadoutPreviewText.text = $"{WeaponBarLabels[wpnIdx]} + {WeaponBarLabels[secIdx]}  //  {WeaponCaliberModes[wpnIdx]}\n{muz} · {opt} · {amm}  |  {rig} · {SkinNames[skinIdx]}";
             }
             if (titleLoadoutWeaponIcon != null && weaponIconSprites != null && wpnIdx < weaponIconSprites.Length && weaponIconSprites[wpnIdx] != null)
             {
@@ -1156,18 +1192,29 @@ namespace UI
 
         private void OnUpgradeClicked(int index)
         {
-            if (index < 0 || index >= UpgradeKeys.Length) return;
+            if (index < 0 || index >= LoadoutSlotTitles.Length) return;
             var save = SaveManager.EnsureInstance();
-            if (!save.TryUpgradeStat(UpgradeKeys[index])) return;
-            AudioManager.Instance?.PlayPickupBlip();
+            save.CycleLoadoutSlot(index);
+            PlayerController.Instance?.ApplySaveLoadout();
+            AudioManager.Instance?.PlayUIClick();
             RefreshArmoryUI();
+            RefreshWeaponBar();
+            RefreshTitleLoadoutSummary();
         }
 
         private void OnShopWeaponClicked(int index)
         {
             if (index < 0 || index >= WeaponCosts.Length) return;
             var save = SaveManager.EnsureInstance();
-            if (!save.TryUnlockOrEquipWeapon(index, WeaponCosts[index])) return;
+            if (_assigningSecondaryWeapon)
+            {
+                if (!save.TrySetSecondaryWeapon(index)) return;
+            }
+            else
+            {
+                if (!save.TryUnlockOrEquipWeapon(index, 0)) return;
+            }
+            PlayerController.Instance?.ApplySaveLoadout();
             AudioManager.Instance?.PlayUIClick();
             RefreshArmoryUI();
             RefreshWeaponBar();
@@ -1202,7 +1249,7 @@ namespace UI
             if (crosshairRect != null)
             {
                 var player = PlayerController.Instance;
-                var hasPrecisionOptic = player != null && player.Weapon != null && player.Weapon.CurrentWeapon == WeaponType.PlasmaRailgun;
+                var hasPrecisionOptic = player != null && player.Weapon != null && player.Weapon.CurrentWeapon == WeaponType.Mk14Ebr;
                 var showCrosshair = hasPrecisionOptic && hudGroup != null && hudGroup.alpha > 0.5f && Mouse.current != null &&
                                     (GameManager.Instance == null || GameManager.Instance.CurrentState == GameState.Playing);
                 if (crosshairRect.gameObject.activeSelf != showCrosshair)
@@ -1526,6 +1573,15 @@ namespace UI
 
         private IEnumerator TransitionRoutine(GameState target)
         {
+            if (target is GameState.Armory or GameState.Paused or GameState.Ended or GameState.Decision)
+            {
+                if (target != GameState.Title && titleGroup != null) titleGroup.alpha = 0f;
+                if (target != GameState.Paused && pauseGroup != null) pauseGroup.alpha = 0f;
+                if (target != GameState.Ended && endedGroup != null) endedGroup.alpha = 0f;
+                if (target != GameState.Armory && armoryGroup != null) armoryGroup.alpha = 0f;
+                if (target != GameState.Decision && coreChoiceGroup != null) coreChoiceGroup.alpha = 0f;
+            }
+
             var sTitle = titleGroup != null ? titleGroup.alpha : 0f;
             var sHud = hudGroup != null ? hudGroup.alpha : 0f;
             var sPause = pauseGroup != null ? pauseGroup.alpha : 0f;
@@ -1791,7 +1847,7 @@ namespace UI
                 ? Mathf.Clamp((int)playerWpn.CurrentWeapon, 0, WeaponNames.Length - 1)
                 : Mathf.Clamp(SaveManager.EnsureInstance().Data.selectedWeapon, 0, WeaponNames.Length - 1);
             var isShellByShell = (playerWpn != null && playerWpn.ActiveReloadStyle == Combat.ReloadStyle.ShellByShellShotgun)
-                                 || wIdx == (int)Combat.WeaponType.ScatterShotgun;
+                                 || wIdx == (int)Combat.WeaponType.M870;
 
             var reloadPct = isReloading ? Mathf.RoundToInt(reloadProgress * 100f) : 100;
             var lowMag = !isReloading && currentMag <= Mathf.Max(2, magCapacity / 4);
@@ -2331,16 +2387,31 @@ namespace UI
 
         public void UpdateCredits(int totalCredits, int runEarned)
         {
-            if (titleCreditsText != null) titleCreditsText.text = "REQUISITION // " + totalCredits.ToString("N0") + " CR";
-            if (armoryCreditsText != null) armoryCreditsText.text = totalCredits.ToString("N0") + " CR";
-            if (hudCreditsText != null) hudCreditsText.text = totalCredits.ToString("N0") + " CR";
+            var save = SaveManager.EnsureInstance();
+            var rigShort = LoadoutShortTags[5, Mathf.Clamp(save.Data.rigKit, 0, 2)];
+            if (titleCreditsText != null)
+            {
+                titleCreditsText.text = $"OPS CLEARED // {save.Data.highestMissionCompleted}/{StoryDirector.CampaignMissionCount} ACTS";
+                titleCreditsText.color = Palette.Accent;
+            }
+            if (armoryCreditsText != null)
+            {
+                armoryCreditsText.text = "JSOC ISSUE // FULL ACCESS";
+                armoryCreditsText.color = Palette.HealthGreen;
+            }
+            if (hudCreditsText != null)
+            {
+                hudCreditsText.text = rigShort;
+                hudCreditsText.color = Palette.M3HeliosCoreCyan;
+            }
             if (endedCreditsText != null)
             {
-                endedCreditsText.text = endedBadgeCreditsValue != null
-                    ? "FUNDS: " + totalCredits.ToString("N0") + " CR"
-                    : "REQUISITION +" + runEarned + " CR   |   FUNDS: " + totalCredits.ToString("N0") + " CR";
+                endedCreditsText.text = $"RIG: {rigShort}";
             }
-            if (endedBadgeCreditsValue != null) endedBadgeCreditsValue.text = $"+{runEarned} CR";
+            if (endedBadgeCreditsValue != null)
+            {
+                endedBadgeCreditsValue.text = $"{save.DiscoveredIntelCount}/{StoryDirector.IntelCatalog.Length}";
+            }
             RefreshTitleLoadoutSummary();
         }
 
@@ -2432,29 +2503,74 @@ namespace UI
             var save = SaveManager.EnsureInstance();
             var d = save.Data;
 
-            if (armoryCreditsText != null) armoryCreditsText.text = d.credits.ToString("N0") + " CR";
-            if (titleCreditsText != null) titleCreditsText.text = "REQUISITION // " + d.credits.ToString("N0") + " CR";
+            if (armoryCreditsText != null)
+            {
+                armoryCreditsText.text = "JSOC ISSUE // FULL ACCESS";
+                armoryCreditsText.color = Palette.HealthGreen;
+            }
+            if (titleCreditsText != null)
+            {
+                titleCreditsText.text = $"OPS CLEARED // {d.highestMissionCompleted}/{StoryDirector.CampaignMissionCount} ACTS";
+                titleCreditsText.color = Palette.Accent;
+            }
+            if (hudCreditsText != null)
+            {
+                hudCreditsText.text = LoadoutShortTags[5, Mathf.Clamp(d.rigKit, 0, 2)];
+                hudCreditsText.color = Palette.M3HeliosCoreCyan;
+            }
             RefreshTitleLoadoutSummary();
 
-            Color[] upgColors = { Palette.SquadBlue, Palette.Accent, Palette.M3HeliosCoreCyan, Palette.CreditGold };
+            if (_armoryAssignSlotBtn == null && armoryGroup != null)
+            {
+                var found = armoryGroup.transform.Find("ArmoryCard/ArmoryAssignSlotBtn");
+                if (found != null)
+                {
+                    _armoryAssignSlotBtn = found.GetComponent<Button>();
+                    _armoryAssignSlotLabel = found.GetComponentInChildren<TextMeshProUGUI>();
+                    if (_armoryAssignSlotBtn != null)
+                    {
+                        _armoryAssignSlotBtn.onClick.RemoveAllListeners();
+                        _armoryAssignSlotBtn.onClick.AddListener(() =>
+                        {
+                            _assigningSecondaryWeapon = !_assigningSecondaryWeapon;
+                            AudioManager.Instance?.PlayUIClick();
+                            RefreshArmoryUI();
+                        });
+                    }
+                }
+            }
+            if (_armoryAssignSlotLabel != null)
+            {
+                _armoryAssignSlotLabel.text = _assigningSecondaryWeapon ? "ASSIGN: SECONDARY [TAB]" : "ASSIGN: PRIMARY [1]";
+                _armoryAssignSlotLabel.color = _assigningSecondaryWeapon ? Palette.M3HeliosCoreCyan : Palette.Accent;
+            }
+
+            Color[] upgColors = { Palette.SquadBlue, Palette.M3HeliosCoreCyan, Palette.Accent, Palette.CreditGold, Palette.EnemySecondary, Palette.HealthGreen };
             if (upgradeButtons != null)
             {
-                for (var i = 0; i < upgradeButtons.Length && i < UpgradeKeys.Length; i++)
+                for (var i = 0; i < upgradeButtons.Length && i < LoadoutSlotTitles.Length; i++)
                 {
-                    var rank = save.GetUpgradeRank(UpgradeKeys[i]);
-                    var cost = SaveManager.GetUpgradeCost(rank);
+                    var opt = save.GetLoadoutSlot(i);
                     if (upgradeRankLabels != null && i < upgradeRankLabels.Length && upgradeRankLabels[i] != null)
                     {
-                        upgradeRankLabels[i].text = $"{UpgradeTitles[i]}   [LV {rank}/{SaveManager.MaxUpgradeRank}]";
+                        upgradeRankLabels[i].text = $"{LoadoutSlotTitles[i]}  //  {LoadoutOptionNames[i, opt]}";
+                        if (_loadoutSubLabels[i] == null && upgradeRankLabels[i].transform.parent != null)
+                        {
+                            _loadoutSubLabels[i] = upgradeRankLabels[i].transform.parent.Find("UpgSub_" + i)?.GetComponent<TextMeshProUGUI>();
+                        }
+                    }
+                    if (_loadoutSubLabels[i] != null)
+                    {
+                        _loadoutSubLabels[i].text = LoadoutOptionDescs[i, opt];
                     }
                     if (upgradeCostLabels != null && i < upgradeCostLabels.Length && upgradeCostLabels[i] != null)
                     {
-                        upgradeCostLabels[i].text = rank >= SaveManager.MaxUpgradeRank ? "MAXED" : $"{cost} CR";
-                        SetTmpCrisp(upgradeCostLabels[i], Palette.Shadow);
+                        upgradeCostLabels[i].text = "SWAP >>";
+                        SetTmpCrisp(upgradeCostLabels[i], Palette.CharacterSecondary);
                     }
                     if (upgradeButtons[i] != null)
                     {
-                        upgradeButtons[i].interactable = rank < SaveManager.MaxUpgradeRank && d.credits >= cost;
+                        upgradeButtons[i].interactable = true;
                     }
                     if (upgradePipSegments != null)
                     {
@@ -2464,9 +2580,17 @@ namespace UI
                             var pipIdx = i * SaveManager.MaxUpgradeRank + p;
                             if (pipIdx < upgradePipSegments.Length && upgradePipSegments[pipIdx] != null)
                             {
-                                upgradePipSegments[pipIdx].color = p < rank
-                                    ? litCol
-                                    : Palette.WithAlpha(Palette.CharacterSecondary, 0.14f);
+                                var showPip = p < 3;
+                                if (upgradePipSegments[pipIdx].gameObject.activeSelf != showPip)
+                                {
+                                    upgradePipSegments[pipIdx].gameObject.SetActive(showPip);
+                                }
+                                if (showPip)
+                                {
+                                    upgradePipSegments[pipIdx].color = p == opt
+                                        ? litCol
+                                        : Palette.WithAlpha(Palette.CharacterSecondary, 0.16f);
+                                }
                             }
                         }
                     }
@@ -2474,16 +2598,18 @@ namespace UI
             }
 
             var armoryEquippedBg = new Color(0.16f, 0.13f, 0.06f, 0.98f);
+            var armorySecondaryBg = new Color(0.08f, 0.14f, 0.18f, 0.98f);
             if (shopWeaponButtons != null)
             {
                 for (var i = 0; i < shopWeaponButtons.Length && i < WeaponNames.Length; i++)
                 {
                     var unlocked = save.IsWeaponUnlocked(i);
                     var equipped = d.selectedWeapon == i;
+                    var isSecondary = d.secondaryWeapon == i && !equipped;
                     if (shopWeaponLabels != null && i < shopWeaponLabels.Length && shopWeaponLabels[i] != null)
                     {
                         var tag = i < WeaponShortTags.Length ? WeaponShortTags[i] : string.Empty;
-                        var status = equipped ? "[EQUIPPED]" : (unlocked ? "[EQUIP]" : $"[{WeaponCosts[i]} CR]");
+                        var status = equipped ? "[PRIMARY]" : (isSecondary ? "[SECONDARY]" : "[EQUIP]");
                         shopWeaponLabels[i].text = string.IsNullOrEmpty(tag)
                             ? $"{WeaponNames[i]}\n{status}"
                             : $"{WeaponNames[i]}\n{tag} · {status}";
@@ -2493,13 +2619,13 @@ namespace UI
                     var bg = shopWeaponButtons[i].GetComponent<Image>();
                     if (bg != null)
                     {
-                        bg.color = equipped ? armoryEquippedBg : (unlocked ? Palette.SecondaryButtonBg : Palette.Shadow);
+                        bg.color = equipped ? armoryEquippedBg : (isSecondary ? armorySecondaryBg : Palette.SecondaryButtonBg);
                     }
                     if (shopWeaponBorders != null && i < shopWeaponBorders.Length && shopWeaponBorders[i] != null)
                     {
                         shopWeaponBorders[i].color = equipped
                             ? Palette.Accent
-                            : (unlocked ? Palette.WithAlpha(Palette.CharacterSecondary, 0.32f) : Palette.WithAlpha(Palette.MutedText, 0.18f));
+                            : (isSecondary ? Palette.M3HeliosCoreCyan : Palette.WithAlpha(Palette.CharacterSecondary, 0.32f));
                     }
                     if (shopWeaponIcons != null && i < shopWeaponIcons.Length && shopWeaponIcons[i] != null)
                     {
@@ -2514,8 +2640,7 @@ namespace UI
                     }
                     if (shopWeaponLockIcons != null && i < shopWeaponLockIcons.Length && shopWeaponLockIcons[i] != null)
                     {
-                        shopWeaponLockIcons[i].enabled = !unlocked;
-                        shopWeaponLockIcons[i].color = Palette.WithAlpha(Palette.CreditGold, 0.78f);
+                        shopWeaponLockIcons[i].enabled = false;
                     }
                     if (shopWeaponLabels != null && i < shopWeaponLabels.Length && shopWeaponLabels[i] != null)
                     {
